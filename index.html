@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Plateau Moto 3D — Entraînement Réglementaire (Parcours 1 & 2)</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- Conteneur WebGL Three.js -->
+  <div id="viewport"></div>
+
+  <!-- Réticule discret en mode Pointer Lock (FPS) -->
+  <div id="crosshair" class="crosshair hidden" aria-hidden="true"></div>
+
+  <!-- Bouton flottant pour réafficher l'interface quand masquée (touche H) -->
+  <button id="btnShowHud" class="floating-restore hidden" title="Afficher l'interface (H)">
+    Afficher l'interface <kbd>H</kbd>
+  </button>
+
+  <!-- Notification toast -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <!-- Interface HUD complète -->
+  <div id="hud" class="hud">
+    <!-- Panneau gauche : Contrôles du plateau -->
+    <aside class="panel panel-left">
+      <div class="brand-header">
+        <div>
+          <h1>PLATEAU MOTO 3D</h1>
+          <p class="subtitle">Arrêté 2020 • Piste 130 m × 6 m</p>
+        </div>
+        <span class="spec-pill" title="19 cônes orange + 5 cônes bleus + 4 piquets (1,20 m)">
+          24 cônes • 4 piquets
+        </span>
+      </div>
+
+      <!-- Sélecteur Parcours 1 / Parcours 2 -->
+      <div class="section">
+        <div class="section-label">
+          <span>Sens du parcours (symétrie)</span>
+          <kbd>P</kbd>
+        </div>
+        <div class="segmented" role="group" aria-label="Choix du parcours">
+          <button id="btnParcours1" class="seg-btn active" data-parcours="1">Parcours 1</button>
+          <button id="btnParcours2" class="seg-btn" data-parcours="2">Parcours 2</button>
+        </div>
+      </div>
+
+      <!-- Mode caméra & État de piste -->
+      <div class="section two-col">
+        <div>
+          <div class="section-label">
+            <span>Caméra</span>
+            <kbd>C</kbd>
+          </div>
+          <div class="segmented segmented-sm">
+            <button id="btnModeFreecam" class="seg-btn active" data-mode="freecam">Freecam</button>
+            <button id="btnModeRider" class="seg-btn" data-mode="rider">Motard</button>
+          </div>
+        </div>
+        <div>
+          <div class="section-label">
+            <span>Adhérence</span>
+          </div>
+          <div class="segmented segmented-sm">
+            <button id="btnSurfSec" class="seg-btn active" data-surface="sec">Sec (C5)</button>
+            <button id="btnSurfHumide" class="seg-btn" data-surface="humide">Humide (C4)</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tracés pédagogiques -->
+      <div class="section">
+        <div class="section-label">
+          <span>Tracés au sol</span>
+          <kbd>T</kbd>
+        </div>
+        <select id="selectTrajectory" class="select-input">
+          <option value="all">Tous les tracés (parcours complet)</option>
+          <option value="none">Masqués — Mode Examen pur</option>
+          <option value="poussette">1. Sans moteur (Poussette)</option>
+          <option value="lent1">2. Lent solo (Chrono ≥ 16 s + Point 4)</option>
+          <option value="freinage">3. Demi-tour &amp; Freinage (≥ 50 km/h)</option>
+          <option value="passager">4. Lent avec passager</option>
+          <option value="slalom_evitement">5. Slalom (40 km/h) &amp; Évitement (50 km/h)</option>
+        </select>
+        <div id="trajectoryInfo" class="traj-info hidden"></div>
+      </div>
+
+      <!-- Options d'affichage -->
+      <div class="section">
+        <div class="section-label"><span>Repères visuels</span></div>
+        <div class="toggles-list">
+          <label class="toggle-row">
+            <input type="checkbox" id="chkZones" checked />
+            <span>Zones neutralisées &amp; Radars (C6 / C7)</span>
+          </label>
+          <label class="toggle-row">
+            <input type="checkbox" id="chkMarkers" checked />
+            <span>Marquages C4–C7, mètres &amp; panneaux</span>
+          </label>
+        </div>
+      </div>
+
+      <!-- Vitesse caméra -->
+      <div class="section">
+        <div class="section-label">
+          <span>Vitesse caméra (molette / LB-RB)</span>
+          <strong id="lblSpeedTarget" class="accent-val">25 km/h</strong>
+        </div>
+        <input type="range" id="sliderSpeed" min="3" max="120" value="25" class="range-input" />
+        <div class="chips-row">
+          <button class="chip-btn" data-speed="6" title="Allure lente (6 km/h)">Lent 6</button>
+          <button class="chip-btn" data-speed="18" title="Allure modérée (18 km/h)">18</button>
+          <button class="chip-btn" data-speed="40" title="Vitesse minimale slalom C7">40 km/h</button>
+          <button class="chip-btn" data-speed="50" title="Vitesse minimale freinage / évitement C6">50 km/h</button>
+          <button class="chip-btn" data-speed="90" title="Survol rapide">90</button>
+        </div>
+      </div>
+
+      <!-- Points de vue rapides -->
+      <div class="section">
+        <div class="section-label">
+          <span>Téléportation rapide</span>
+          <kbd>1–7</kbd>
+        </div>
+        <div id="presetsGrid" class="presets-grid"></div>
+      </div>
+    </aside>
+
+    <!-- Colonne droite : Actions rapides & Minimap tactique -->
+    <aside class="panel-right-stack">
+      <div class="toolbar">
+        <button id="btnGamepadStatus" class="tool-btn gamepad-pill" title="Contrôles Clavier &amp; Manette">
+          <span id="gamepadDot" class="status-dot"></span>
+          <span id="gamepadText">Manette : en attente</span>
+        </button>
+        <button id="btnPointerLock" class="tool-btn" title="Capturer la souris (double-clic ou F)">
+          Souris FPS <kbd>F</kbd>
+        </button>
+        <button id="btnHelp" class="tool-btn" title="Aide &amp; réglages (M)">
+          Aide <kbd>M</kbd>
+        </button>
+        <button id="btnHideHud" class="tool-btn icon-only" title="Masquer l'interface (H)">
+          H
+        </button>
+      </div>
+
+      <div class="panel minimap-card">
+        <div class="minimap-header">
+          <span id="minimapTitle">PLAN — PARCOURS 1</span>
+          <span class="minimap-hint">Cliquer pour téléporter</span>
+        </div>
+        <canvas id="minimapCanvas" width="150" height="390"></canvas>
+        <div class="minimap-legend">
+          <span><i class="dot dot-orange"></i>19 orange</span>
+          <span><i class="dot dot-blue"></i>5 bleus</span>
+          <span><i class="dot dot-piquet"></i>4 piquets</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Barre inférieure : Télémétrie temps réel -->
+    <footer class="telemetry-bar">
+      <div class="tele-item tele-speed">
+        <span class="tele-label">VITESSE</span>
+        <span id="teleSpeed" class="tele-value">0 <small>km/h</small></span>
+      </div>
+      <div class="tele-divider"></div>
+      <div class="tele-item">
+        <span class="tele-label">DISTANCE PISTE</span>
+        <span id="teleDist" class="tele-value">0,0 <small>/ 130 m</small></span>
+      </div>
+      <div class="tele-divider"></div>
+      <div class="tele-item">
+        <span class="tele-label">LATÉRAL / ALT.</span>
+        <span id="teleCoords" class="tele-value">0,00 m • 1,55 m</span>
+      </div>
+      <div class="tele-divider"></div>
+      <div class="tele-item tele-zone">
+        <span class="tele-label">ZONE ACTUELLE</span>
+        <span id="teleZone" class="tele-value">Départ / Poussette</span>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Fenêtre Modale Aide, Contrôles Clavier/Manette & Réglages -->
+  <div id="helpModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="helpTitle">Contrôles &amp; Réglages</h2>
+        <button id="btnCloseHelp" class="close-btn" aria-label="Fermer">&times;</button>
+      </div>
+
+      <div class="modal-grid">
+        <div class="help-col">
+          <h3>Clavier &amp; Souris (AZERTY / QWERTY)</h3>
+          <ul class="key-list">
+            <li><kbd>Z Q S D</kbd> / <kbd>W A S D</kbd> / <kbd>Flèches</kbd> <span>Se déplacer</span></li>
+            <li><kbd>Cliquer-Glisser</kbd> ou <kbd>Double-clic / F</kbd> <span>Regarder autour</span></li>
+            <li><kbd>Espace</kbd> / <kbd>Ctrl</kbd> ou <kbd>X</kbd> <span>Monter / Descendre (Freecam)</span></li>
+            <li><kbd>Shift</kbd> / <kbd>Alt</kbd> <span>Accélérer (×2) / Précision (×0,35)</span></li>
+            <li><kbd>Molette</kbd> <span>Régler la vitesse (km/h)</span></li>
+            <li><kbd>P</kbd> <span>Basculer Parcours 1 ↔ Parcours 2</span></li>
+            <li><kbd>C</kbd> <span>Freecam 3D ↔ Vue Motard (1,55 m)</span></li>
+            <li><kbd>T</kbd> <span>Changer l'affichage des tracés</span></li>
+            <li><kbd>1</kbd> à <kbd>7</kbd> <span>Téléportation rapide sur un atelier</span></li>
+            <li><kbd>R</kbd> / <kbd>H</kbd> <span>Retour départ / Masquer l'interface</span></li>
+          </ul>
+        </div>
+
+        <div class="help-col">
+          <h3>Manette (Xbox / PlayStation / USB)</h3>
+          <p id="modalGamepadInfo" class="gamepad-status-note">
+            Branchez ou allumez votre manette puis appuyez sur un bouton pour l'activer.
+          </p>
+          <ul class="key-list">
+            <li><kbd>Stick Gauche</kbd> <span>Avancer / Reculer / Latéral</span></li>
+            <li><kbd>Stick Droit</kbd> <span>Orientation du regard</span></li>
+            <li><kbd>RT (R2)</kbd> / <kbd>LT (L2)</kbd> <span>Monter / Descendre (ou Accélérer / Ralentir en Vue Motard)</span></li>
+            <li><kbd>LB (L1)</kbd> / <kbd>RB (R1)</kbd> <span>Palier de vitesse (6 → 18 → 40 → 50 → 90 km/h)</span></li>
+            <li><kbd>Y / △</kbd> <span>Freecam 3D ↔ Vue Motard</span></li>
+            <li><kbd>X / □</kbd> <span>Changer les tracés au sol</span></li>
+            <li><kbd>B / ○</kbd> <span>Retour au départ</span></li>
+            <li><kbd>Start / Select</kbd> <span>Basculer Parcours 1 ↔ 2</span></li>
+            <li><kbd>Croix ← / →</kbd> <span>Atelier précédent / suivant</span></li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="modal-settings">
+        <h3>Réglages caméra</h3>
+        <div class="settings-row">
+          <label class="setting-ctrl">
+            <span>Sensibilité manette : <strong id="lblGpSens">2.3</strong></span>
+            <input type="range" id="sliderGpSens" min="0.8" max="5.0" step="0.1" value="2.3" class="range-input" />
+          </label>
+          <label class="setting-ctrl">
+            <span>Sensibilité souris : <strong id="lblMouseSens">1.0</strong></span>
+            <input type="range" id="sliderMouseSens" min="0.3" max="2.5" step="0.1" value="1.0" class="range-input" />
+          </label>
+          <label class="toggle-row">
+            <input type="checkbox" id="chkInvertY" />
+            <span>Inverser l'axe vertical (Y)</span>
+          </label>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <span class="reg-note">
+          Implantation conforme à l'Arrêté du 18 février 2020 (piste 130 m × 6 m, lignes C4 à 21,20 m, C5 à 25,10 m, C6 à 40,85 m, C7 à 81,60 m, Point 4 à 66,10 m, demi-tour à 124,10 m).
+        </span>
+        <button id="btnCloseHelpOk" class="primary-btn">C'est parti</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Scripts locaux autonomes (fonctionne en file:// et hors ligne) -->
+  <script src="vendor/three.min.js"></script>
+  <script src="js/trackData.js"></script>
+  <script src="js/environment.js"></script>
+  <script src="js/controls.js"></script>
+  <script src="js/minimap.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>

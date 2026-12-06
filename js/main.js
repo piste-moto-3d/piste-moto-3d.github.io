@@ -1,0 +1,411 @@
+/**
+ * Point d'entrée principal — Plateau Moto 3D (Réglementation Française 2020)
+ */
+
+(function () {
+  const Data = window.PlateauData;
+  const Env = window.PlateauEnvironment;
+  const Ctrl = window.PlateauControls;
+  const Minimap = window.PlateauMinimap;
+
+  // --- INITIALISATION THREE.JS ---
+  const viewport = document.getElementById('viewport');
+  const scene = new THREE.Scene();
+
+  const camera = new THREE.PerspectiveCamera(
+    68,
+    window.innerWidth / window.innerHeight,
+    0.1,
+    500
+  );
+
+  const renderer = new THREE.WebGLRenderer({
+    antialias: true,
+    powerPreference: 'high-performance',
+  });
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.outputEncoding = THREE.sRGBEncoding;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.06;
+  viewport.appendChild(renderer.domElement);
+
+  const sceneMgr = Env.createSceneManager(scene);
+
+  // --- ÉTAT GLOBAL DE L'APPLICATION ---
+  let currentParcours = 1;
+  let currentLayout = Data.getParcoursLayout(1);
+  let currentTrajectoryFilter = 'all';
+  let currentSurface = 'sec';
+  let currentPresetIdx = 0;
+  let hudHidden = false;
+  let toastTimer = null;
+
+  const TRAJ_CYCLE = ['all', 'none', 'poussette', 'lent1', 'freinage', 'passager', 'slalom_evitement'];
+
+  // --- RÉFÉRENCES DOM ---
+  const hud = document.getElementById('hud');
+  const btnShowHud = document.getElementById('btnShowHud');
+  const btnHideHud = document.getElementById('btnHideHud');
+  const crosshair = document.getElementById('crosshair');
+  const toastEl = document.getElementById('toast');
+
+  const btnParcours1 = document.getElementById('btnParcours1');
+  const btnParcours2 = document.getElementById('btnParcours2');
+  const btnModeFreecam = document.getElementById('btnModeFreecam');
+  const btnModeRider = document.getElementById('btnModeRider');
+  const btnSurfSec = document.getElementById('btnSurfSec');
+  const btnSurfHumide = document.getElementById('btnSurfHumide');
+
+  const selectTrajectory = document.getElementById('selectTrajectory');
+  const trajectoryInfo = document.getElementById('trajectoryInfo');
+  const chkZones = document.getElementById('chkZones');
+  const chkMarkers = document.getElementById('chkMarkers');
+
+  const sliderSpeed = document.getElementById('sliderSpeed');
+  const lblSpeedTarget = document.getElementById('lblSpeedTarget');
+  const speedChips = Array.from(document.querySelectorAll('.chip-btn'));
+  const presetsGrid = document.getElementById('presetsGrid');
+
+  const btnGamepadStatus = document.getElementById('btnGamepadStatus');
+  const gamepadDot = document.getElementById('gamepadDot');
+  const gamepadText = document.getElementById('gamepadText');
+  const modalGamepadInfo = document.getElementById('modalGamepadInfo');
+  const btnPointerLock = document.getElementById('btnPointerLock');
+
+  const minimapTitle = document.getElementById('minimapTitle');
+  const minimapCanvas = document.getElementById('minimapCanvas');
+
+  const teleSpeed = document.getElementById('teleSpeed');
+  const teleDist = document.getElementById('teleDist');
+  const teleCoords = document.getElementById('teleCoords');
+  const teleZone = document.getElementById('teleZone');
+
+  const helpModal = document.getElementById('helpModal');
+  const btnHelp = document.getElementById('btnHelp');
+  const btnCloseHelp = document.getElementById('btnCloseHelp');
+  const btnCloseHelpOk = document.getElementById('btnCloseHelpOk');
+  const sliderGpSens = document.getElementById('sliderGpSens');
+  const lblGpSens = document.getElementById('lblGpSens');
+  const sliderMouseSens = document.getElementById('sliderMouseSens');
+  const lblMouseSens = document.getElementById('lblMouseSens');
+  const chkInvertY = document.getElementById('chkInvertY');
+
+  // --- TOAST ---
+  function showToast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.remove('hidden');
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      toastEl.classList.add('hidden');
+    }, 2400);
+  }
+
+  // --- CONTRÔLEUR CAMÉRA & MANETTE ---
+  const controller = Ctrl.createCameraController(camera, renderer.domElement, {
+    onModeChange(mode) {
+      btnModeFreecam.classList.toggle('active', mode === 'freecam');
+      btnModeRider.classList.toggle('active', mode === 'rider');
+      showToast(mode === 'rider' ? 'Mode Vue Motard (hauteur 1,55 m)' : 'Mode Freecam 3D libre');
+    },
+    onSpeedChange(kmh) {
+      sliderSpeed.value = kmh;
+      lblSpeedTarget.textContent = `${kmh} km/h`;
+      speedChips.forEach((chip) => {
+        chip.classList.toggle('active', Number(chip.dataset.speed) === kmh);
+      });
+    },
+    onPointerLockChange(locked) {
+      crosshair.classList.toggle('hidden', !locked);
+      btnPointerLock.classList.toggle('active', locked);
+      btnPointerLock.innerHTML = locked
+        ? 'Souris active <kbd>Échap</kbd>'
+        : 'Souris FPS <kbd>F</kbd>';
+    },
+    onGamepadChange(connected, name) {
+      gamepadDot.classList.toggle('connected', connected);
+      if (connected) {
+        const shortName = name.length > 26 ? name.slice(0, 26) + '…' : name;
+        gamepadText.textContent = 'Manette connectée';
+        modalGamepadInfo.textContent = `Manette active : ${name}`;
+        showToast(`Manette détectée : ${shortName}`);
+      } else {
+        gamepadText.textContent = 'Manette : en attente';
+        modalGamepadInfo.textContent =
+          'Branchez ou allumez votre manette puis appuyez sur un bouton pour l’activer.';
+      }
+    },
+    onToggleParcours() {
+      setParcours(currentParcours === 1 ? 2 : 1, true);
+    },
+    onCycleTrajectory() {
+      const idx = TRAJ_CYCLE.indexOf(currentTrajectoryFilter);
+      const next = TRAJ_CYCLE[(idx + 1) % TRAJ_CYCLE.length];
+      setTrajectoryFilter(next);
+      showToast(`Tracés : ${selectTrajectory.options[selectTrajectory.selectedIndex].text}`);
+    },
+    onResetCamera() {
+      jumpToPreset(0);
+    },
+    onCyclePreset(dir) {
+      const count = currentLayout.presets.length;
+      const next = (currentPresetIdx + dir + count) % count;
+      jumpToPreset(next);
+    },
+    onKeyShortcut(code, e) {
+      if (code === 'KeyP') {
+        setParcours(currentParcours === 1 ? 2 : 1, true);
+      } else if (code === 'KeyC') {
+        controller.setMode(controller.state.mode === 'freecam' ? 'rider' : 'freecam');
+      } else if (code === 'KeyT') {
+        const idx = TRAJ_CYCLE.indexOf(currentTrajectoryFilter);
+        const next = TRAJ_CYCLE[(idx + 1) % TRAJ_CYCLE.length];
+        setTrajectoryFilter(next);
+        showToast(`Tracés : ${selectTrajectory.options[selectTrajectory.selectedIndex].text}`);
+      } else if (code === 'KeyF') {
+        controller.togglePointerLock();
+      } else if (code === 'KeyH') {
+        setHudHidden(!hudHidden);
+      } else if (code === 'KeyR') {
+        jumpToPreset(0);
+      } else if (code === 'KeyM' || (code === 'Escape' && !helpModal.classList.contains('hidden'))) {
+        toggleHelpModal(code === 'Escape' ? false : undefined);
+      } else if (code.startsWith('Digit')) {
+        const num = parseInt(code.replace('Digit', ''), 10);
+        if (num >= 1 && num <= currentLayout.presets.length) {
+          e.preventDefault();
+          jumpToPreset(num - 1);
+        }
+      }
+    },
+  });
+
+  // --- MINIMAP TACTIQUE INTERACTIVE ---
+  const minimap = Minimap.createMinimap(minimapCanvas, (s, x) => {
+    const keepY = controller.state.mode === 'rider'
+      ? Data.TRACK.riderEyeHeight
+      : Math.min(camera.position.y, 12);
+    const targetPos = Env.toWorld(s, x, keepY);
+    // Regarde dans la direction du fond de piste (ou vers le départ si près du fond)
+    const lookS = s > 110 ? s - 15 : s + 15;
+    controller.setPose(targetPos, Env.toWorld(lookS, x, 0.4));
+    showToast(`Téléporté à ${s.toFixed(1).replace('.', ',')} m`);
+  });
+
+  // --- GESTION PARCOURS 1 ↔ PARCOURS 2 ---
+  function renderPresetButtons() {
+    presetsGrid.innerHTML = '';
+    currentLayout.presets.forEach((p, idx) => {
+      const btn = document.createElement('button');
+      btn.className = 'preset-btn';
+      btn.innerHTML = `<span>${p.label}</span><kbd>${p.key}</kbd>`;
+      btn.addEventListener('click', () => jumpToPreset(idx));
+      presetsGrid.appendChild(btn);
+    });
+  }
+
+  function jumpToPreset(idx) {
+    const p = currentLayout.presets[idx];
+    if (!p) return;
+    currentPresetIdx = idx;
+    if (p.id === 'aerienne' && controller.state.mode === 'rider') {
+      controller.setMode('freecam');
+    }
+    const pos = Env.toWorld(p.pos.s, p.pos.x, p.pos.y);
+    const look = Env.toWorld(p.lookAt.s, p.lookAt.x, p.lookAt.y);
+    controller.setPose(pos, look);
+    showToast(`Vue : ${p.label} (Parcours ${currentParcours})`);
+  }
+
+  function setParcours(num, mirrorCamera = true) {
+    const changed = num !== currentParcours;
+    currentParcours = num === 2 ? 2 : 1;
+    currentLayout = Data.getParcoursLayout(currentParcours);
+
+    btnParcours1.classList.toggle('active', currentParcours === 1);
+    btnParcours2.classList.toggle('active', currentParcours === 2);
+    minimapTitle.textContent = `PLAN — PARCOURS ${currentParcours}`;
+
+    sceneMgr.applyParcours(currentLayout);
+    sceneMgr.setTrajectoryFilter(currentTrajectoryFilter);
+    sceneMgr.setZonesVisible(chkZones.checked);
+    sceneMgr.setMarkersVisible(chkMarkers.checked);
+    minimap.setLayout(currentLayout);
+    renderPresetButtons();
+    updateTrajectoryDescription();
+
+    if (changed && mirrorCamera) {
+      // Miroir fluide de la caméra (x -> -x, yaw -> -yaw) pour rester face au même atelier en symétrique
+      camera.position.x = -camera.position.x;
+      controller.state.yaw = -controller.state.yaw;
+      camera.rotation.set(controller.state.pitch, controller.state.yaw, 0, 'YXZ');
+      showToast(`Parcours ${currentParcours} activé (configuration symétrique)`);
+    }
+  }
+
+  function updateTrajectoryDescription() {
+    if (currentTrajectoryFilter === 'all' || currentTrajectoryFilter === 'none') {
+      trajectoryInfo.classList.add('hidden');
+      return;
+    }
+    const found = currentLayout.trajectories.find((t) => t.id === currentTrajectoryFilter);
+    if (!found) {
+      trajectoryInfo.classList.add('hidden');
+      return;
+    }
+    trajectoryInfo.style.borderLeftColor = found.cssColor;
+    trajectoryInfo.textContent = found.description;
+    trajectoryInfo.classList.remove('hidden');
+  }
+
+  function setTrajectoryFilter(val) {
+    currentTrajectoryFilter = val;
+    selectTrajectory.value = val;
+    sceneMgr.setTrajectoryFilter(val);
+    minimap.setTrajectoryFilter(val);
+    updateTrajectoryDescription();
+  }
+
+  function setSurface(cond) {
+    currentSurface = cond === 'humide' ? 'humide' : 'sec';
+    btnSurfSec.classList.toggle('active', currentSurface === 'sec');
+    btnSurfHumide.classList.toggle('active', currentSurface === 'humide');
+    sceneMgr.setSurfaceCondition(currentSurface);
+    minimap.setSurfaceCondition(currentSurface);
+    showToast(
+      currentSurface === 'humide'
+        ? 'Piste humide — Arrêt freinage avant ligne C4 (19,65 m)'
+        : 'Piste sèche — Arrêt freinage avant ligne C5 (15,75 m)'
+    );
+  }
+
+  function setHudHidden(hidden) {
+    hudHidden = hidden;
+    hud.classList.toggle('hidden', hudHidden);
+    btnShowHud.classList.toggle('hidden', !hudHidden);
+  }
+
+  function toggleHelpModal(force) {
+    const show = typeof force === 'boolean' ? force : helpModal.classList.contains('hidden');
+    helpModal.classList.toggle('hidden', !show);
+    if (show && document.pointerLockElement) {
+      document.exitPointerLock();
+    }
+  }
+
+  // --- BRANCHEMENT DES ÉVÉNEMENTS UI ---
+  btnParcours1.addEventListener('click', () => setParcours(1, true));
+  btnParcours2.addEventListener('click', () => setParcours(2, true));
+
+  btnModeFreecam.addEventListener('click', () => controller.setMode('freecam'));
+  btnModeRider.addEventListener('click', () => controller.setMode('rider'));
+
+  btnSurfSec.addEventListener('click', () => setSurface('sec'));
+  btnSurfHumide.addEventListener('click', () => setSurface('humide'));
+
+  selectTrajectory.addEventListener('change', (e) => setTrajectoryFilter(e.target.value));
+  chkZones.addEventListener('change', (e) => sceneMgr.setZonesVisible(e.target.checked));
+  chkMarkers.addEventListener('change', (e) => sceneMgr.setMarkersVisible(e.target.checked));
+
+  sliderSpeed.addEventListener('input', (e) => controller.setSpeedKmh(Number(e.target.value)));
+  speedChips.forEach((chip) => {
+    chip.addEventListener('click', () => controller.setSpeedKmh(Number(chip.dataset.speed)));
+  });
+
+  btnPointerLock.addEventListener('click', () => controller.togglePointerLock());
+  btnHideHud.addEventListener('click', () => setHudHidden(true));
+  btnShowHud.addEventListener('click', () => setHudHidden(false));
+
+  btnHelp.addEventListener('click', () => toggleHelpModal(true));
+  btnGamepadStatus.addEventListener('click', () => toggleHelpModal(true));
+  btnCloseHelp.addEventListener('click', () => toggleHelpModal(false));
+  btnCloseHelpOk.addEventListener('click', () => toggleHelpModal(false));
+  helpModal.addEventListener('click', (e) => {
+    if (e.target === helpModal) toggleHelpModal(false);
+  });
+
+  sliderGpSens.addEventListener('input', (e) => {
+    const v = parseFloat(e.target.value);
+    controller.state.gamepadLookSensitivity = v;
+    lblGpSens.textContent = v.toFixed(1);
+  });
+
+  sliderMouseSens.addEventListener('input', (e) => {
+    const v = parseFloat(e.target.value);
+    controller.state.mouseSensitivity = 0.0024 * v;
+    lblMouseSens.textContent = v.toFixed(1);
+  });
+
+  chkInvertY.addEventListener('change', (e) => {
+    controller.state.invertY = e.target.checked;
+  });
+
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+
+  function updateHudReadout() {
+    if (hudHidden) return;
+    minimap.render(camera.position, controller.state.yaw);
+
+    const spd = Math.round(controller.state.currentSpeedKmh);
+    teleSpeed.innerHTML = `${spd} <small>km/h</small>`;
+    teleSpeed.classList.toggle('speed-40', spd >= 38 && spd < 48);
+    teleSpeed.classList.toggle('speed-50', spd >= 48);
+
+    const s = -camera.position.z;
+    const x = camera.position.x;
+    const y = camera.position.y;
+    teleDist.innerHTML = `${s.toFixed(1).replace('.', ',')} <small>/ 130 m</small>`;
+    const signX = x >= 0 ? '+' : '';
+    teleCoords.textContent = `${signX}${x.toFixed(2).replace('.', ',')} m • ${y.toFixed(2).replace('.', ',')} m`;
+    teleZone.textContent = Data.getZoneName(s, x);
+  }
+
+  // --- DÉMARRAGE INITIAL (supporte ?parcours=2&preset=5&traj=all&surface=humide) ---
+  const params = new URLSearchParams(window.location.search);
+  const initParcours = params.get('parcours') === '2' ? 2 : 1;
+  const initPreset = Math.max(0, Math.min(6, parseInt(params.get('preset') || '0', 10) || 0));
+  const initTraj = params.get('traj');
+  const initSurf = params.get('surface');
+
+  setParcours(initParcours, false);
+  if (initTraj && TRAJ_CYCLE.includes(initTraj)) {
+    setTrajectoryFilter(initTraj);
+  }
+  if (initSurf === 'humide') {
+    setSurface('humide');
+  }
+  controller.setSpeedKmh(25);
+  jumpToPreset(initPreset);
+  // Masque le toast initial au chargement pour garder la vue propre
+  toastEl.classList.add('hidden');
+  updateHudReadout();
+
+  // --- BOUCLE D'ANIMATION PRINCIPALE ---
+  let lastTime = performance.now();
+  let hudTick = 0;
+
+  function animate(now) {
+    requestAnimationFrame(animate);
+    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    lastTime = now;
+
+    controller.update(dt);
+    sceneMgr.update(dt);
+    renderer.render(scene, camera);
+
+    // Mise à jour fluide minimap + télémétrie (~30 Hz)
+    hudTick += dt;
+    if (hudTick >= 0.033) {
+      hudTick = 0;
+      updateHudReadout();
+    }
+  }
+
+  requestAnimationFrame(animate);
+})();
