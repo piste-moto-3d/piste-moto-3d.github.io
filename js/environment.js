@@ -19,33 +19,45 @@ window.PlateauEnvironment = (function () {
   }
 
   /**
-   * Génère une texture procédurale de bitume réaliste avec granulat minéral.
+   * Génère une texture procédurale de bitume réaliste avec granulat minéral
+   * ainsi qu'une carte de rugosité (flaques / zones humides en sol mouillé).
    */
-  function createAsphaltTexture(wet = false) {
+  function createAsphaltTextures(mode = 'dry') {
+    const wet = mode === 'wet';
+    const winter = mode === 'winter';
     const size = 512;
     const canvas = document.createElement('canvas');
     canvas.width = size;
     canvas.height = size;
     const ctx = canvas.getContext('2d');
 
-    ctx.fillStyle = wet ? '#282d35' : '#3d424b';
+    const roughCanvas = document.createElement('canvas');
+    roughCanvas.width = size;
+    roughCanvas.height = size;
+    const rCtx = roughCanvas.getContext('2d');
+
+    ctx.fillStyle = wet ? '#252a32' : winter ? '#2d343e' : '#3d424b';
     ctx.fillRect(0, 0, size, size);
+
+    rCtx.fillStyle = wet ? '#969696' : winter ? '#b6b6b6' : '#dfdfdf';
+    rCtx.fillRect(0, 0, size, size);
 
     // Subtil grain minéral multi-échelle
     const img = ctx.getImageData(0, 0, size, size);
     const data = img.data;
-    let seed = 1337;
+    let seed = wet ? 1338 : winter ? 1339 : 1337;
     const rand = () => {
       seed = (seed * 16807) % 2147483647;
       return (seed - 1) / 2147483646;
     };
 
+    const baseR = wet ? 36 : winter ? 44 : 62;
+    const baseG = wet ? 41 : winter ? 51 : 67;
+    const baseB = wet ? 49 : winter ? 61 : 75;
+
     for (let i = 0; i < data.length; i += 4) {
-      const n = (rand() - 0.5) * (wet ? 28 : 38);
+      const n = (rand() - 0.5) * (wet ? 26 : 36);
       const speckle = rand() > 0.96 ? 26 : rand() < 0.04 ? -22 : 0;
-      const baseR = wet ? 40 : 62;
-      const baseG = wet ? 45 : 67;
-      const baseB = wet ? 53 : 75;
       data[i] = Math.max(0, Math.min(255, baseR + n + speckle));
       data[i + 1] = Math.max(0, Math.min(255, baseG + n + speckle));
       data[i + 2] = Math.max(0, Math.min(255, baseB + n + speckle));
@@ -53,62 +65,235 @@ window.PlateauEnvironment = (function () {
     }
     ctx.putImageData(img, 0, 0);
 
-    // Légères nuances longitudinales très douces (sans bandes marquées)
+    // Légères nuances longitudinales très douces
     for (let k = 0; k < 10; k++) {
       const rx = rand() * size;
       const rw = 24 + rand() * 54;
       const grad = ctx.createLinearGradient(rx, 0, rx + rw, 0);
-      const alpha = wet ? 0.045 : 0.025;
+      const alpha = wet ? 0.05 : 0.025;
       grad.addColorStop(0, 'rgba(0,0,0,0)');
-      grad.addColorStop(0.5, wet ? `rgba(12,18,26,${alpha})` : `rgba(255,255,255,${alpha})`);
+      grad.addColorStop(0.5, wet ? `rgba(10,16,24,${alpha})` : `rgba(255,255,255,${alpha})`);
       grad.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = grad;
       ctx.fillRect(rx, 0, rw, size);
     }
 
-    const tex = new THREE.CanvasTexture(canvas);
-    tex.wrapS = THREE.RepeatWrapping;
-    tex.wrapT = THREE.RepeatWrapping;
-    // Ratio exact 1:1 (tuiles carrées de 4 m × 4 m sur dalle 24 m × 156 m)
-    tex.repeat.set(6, 39);
-    tex.encoding = THREE.sRGBEncoding;
-    tex.anisotropy = 8;
-    return tex;
+    // Plaques de rugosité plus lisses (flaques fines sur sol humide sans effet miroir excessif)
+    if (wet || winter) {
+      const patches = wet ? 22 : 14;
+      for (let p = 0; p < patches; p++) {
+        const px = rand() * size;
+        const py = rand() * size;
+        const pr = 26 + rand() * 64;
+        const g = rCtx.createRadialGradient(px, py, 2, px, py, pr);
+        g.addColorStop(0, wet ? 'rgba(84,84,84,0.65)' : 'rgba(110,110,110,0.45)');
+        g.addColorStop(1, 'rgba(150,150,150,0)');
+        rCtx.fillStyle = g;
+        rCtx.beginPath();
+        rCtx.arc(px, py, pr, 0, Math.PI * 2);
+        rCtx.fill();
+
+        if (wet) {
+          const dg = ctx.createRadialGradient(px, py, 2, px, py, pr);
+          dg.addColorStop(0, 'rgba(14,20,30,0.20)');
+          dg.addColorStop(1, 'rgba(14,20,30,0)');
+          ctx.fillStyle = dg;
+          ctx.beginPath();
+          ctx.arc(px, py, pr, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+
+    const map = new THREE.CanvasTexture(canvas);
+    map.wrapS = THREE.RepeatWrapping;
+    map.wrapT = THREE.RepeatWrapping;
+    map.repeat.set(6, 39);
+    map.encoding = THREE.sRGBEncoding;
+    map.anisotropy = 8;
+
+    const roughnessMap = new THREE.CanvasTexture(roughCanvas);
+    roughnessMap.wrapS = THREE.RepeatWrapping;
+    roughnessMap.wrapT = THREE.RepeatWrapping;
+    roughnessMap.repeat.set(6, 39);
+    roughnessMap.anisotropy = 4;
+
+    return { map, roughnessMap };
   }
 
   /**
-   * Texture herbe naturelle pour le pourtour du terrain.
+   * Texture herbe naturelle pour le pourtour du terrain (version été & hiver givré/enneigé).
    */
-  function createGrassTexture() {
-    const size = 256;
+  function createGrassTexture(winter = false) {
+    const size = 512;
     const canvas = document.createElement('canvas');
     canvas.width = size;
     canvas.height = size;
     const ctx = canvas.getContext('2d');
-    ctx.fillStyle = '#4f7a44';
+    ctx.fillStyle = winter ? '#3c423c' : '#4a7340';
     ctx.fillRect(0, 0, size, size);
 
-    let seed = 4242;
+    let seed = winter ? 7474 : 4242;
     const rand = () => {
       seed = (seed * 16807) % 2147483647;
       return (seed - 1) / 2147483646;
     };
-    for (let i = 0; i < 4500; i++) {
+
+    // Larges taches organiques de terrain pour éviter l'effet damier
+    for (let i = 0; i < 48; i++) {
       const x = rand() * size;
       const y = rand() * size;
-      const g = Math.floor(105 + rand() * 48);
-      const r = Math.floor(62 + rand() * 32);
-      const b = Math.floor(48 + rand() * 26);
-      ctx.fillStyle = `rgb(${r},${g},${b})`;
-      ctx.fillRect(x, y, 2, 3);
+      const rad = 28 + rand() * 75;
+      const g = ctx.createRadialGradient(x, y, 4, x, y, rad);
+      if (winter) {
+        const frosty = rand() > 0.42;
+        g.addColorStop(
+          0,
+          frosty
+            ? `rgba(182, 196, 210, ${0.34 + rand() * 0.36})`
+            : `rgba(44, 48, 42, ${0.35 + rand() * 0.25})`
+        );
+        g.addColorStop(1, 'rgba(60, 66, 60, 0)');
+      } else {
+        const lush = rand() > 0.45;
+        g.addColorStop(
+          0,
+          lush
+            ? `rgba(92, 134, 68, ${0.22 + rand() * 0.18})`
+            : `rgba(54, 82, 44, ${0.22 + rand() * 0.18})`
+        );
+        g.addColorStop(1, 'rgba(74, 115, 64, 0)');
+      }
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(x, y, rad, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Brins fins d'herbe ou cristaux de givre
+    for (let i = 0; i < 9500; i++) {
+      const x = rand() * size;
+      const y = rand() * size;
+      if (winter) {
+        const isFrost = rand() > 0.62;
+        if (isFrost) {
+          const v = Math.floor(178 + rand() * 58);
+          ctx.fillStyle = `rgba(${v - 6}, ${v}, ${Math.min(255, v + 12)}, ${0.42 + rand() * 0.4})`;
+        } else {
+          const r = Math.floor(54 + rand() * 34);
+          const g = Math.floor(58 + rand() * 30);
+          const b = Math.floor(48 + rand() * 24);
+          ctx.fillStyle = `rgb(${r},${g},${b})`;
+        }
+        ctx.fillRect(x, y, 2, 3);
+      } else {
+        const g = Math.floor(96 + rand() * 54);
+        const r = Math.floor(58 + rand() * 34);
+        const b = Math.floor(42 + rand() * 26);
+        ctx.fillStyle = `rgb(${r},${g},${b})`;
+        ctx.fillRect(x, y, 2, 4);
+      }
     }
 
     const tex = new THREE.CanvasTexture(canvas);
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(55, 70);
+    tex.repeat.set(32, 40);
+    tex.encoding = THREE.sRGBEncoding;
+    tex.anisotropy = 4;
+    return tex;
+  }
+
+  /**
+   * Texture grillage métallique semi-transparent pour la clôture périmétrique.
+   */
+  function createFenceMeshTexture() {
+    const size = 128;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, size, size);
+
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.52)';
+    ctx.lineWidth = 3;
+    const step = 32;
+    for (let i = -size; i <= size * 2; i += step) {
+      ctx.beginPath();
+      ctx.moveTo(i, 0);
+      ctx.lineTo(i + size, size);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(i, size);
+      ctx.lineTo(i + size, 0);
+      ctx.stroke();
+    }
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(160, 2);
     tex.encoding = THREE.sRGBEncoding;
     return tex;
+  }
+
+  /**
+   * Halo lumineux doux pour les projecteurs de piste en météo sombre / crépuscule.
+   */
+  function createLightHaloTexture() {
+    const size = 128;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    const g = ctx.createRadialGradient(size / 2, size / 2, 2, size / 2, size / 2, size / 2);
+    g.addColorStop(0, 'rgba(255, 244, 214, 0.95)');
+    g.addColorStop(0.25, 'rgba(255, 214, 150, 0.52)');
+    g.addColorStop(0.6, 'rgba(255, 196, 120, 0.14)');
+    g.addColorStop(1, 'rgba(255, 196, 120, 0.0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, size, size);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.encoding = THREE.sRGBEncoding;
+    return tex;
+  }
+
+  /**
+   * Construit des collines douces lointaines entourant le centre d'examen pour
+   * éliminer la coupure artificielle d'un plan plat à l'horizon.
+   */
+  function createHorizonHills(scene) {
+    const geom = new THREE.CylinderGeometry(235, 255, 26, 72, 4, true);
+    const pos = geom.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const y = pos.getY(i);
+      const z = pos.getZ(i);
+      const ang = Math.atan2(z, x);
+      if (y > 0) {
+        // Crêtes vallonnées naturelles à l'horizon
+        const wave =
+          Math.sin(ang * 3.0 + 0.5) * 6.5 +
+          Math.sin(ang * 7.0 - 1.2) * 3.8 +
+          Math.cos(ang * 13.0 + 2.1) * 1.9;
+        pos.setY(i, Math.max(4.5, 12.0 + wave));
+      } else {
+        pos.setY(i, -4.0);
+      }
+    }
+    geom.computeVertexNormals();
+
+    const mat = new THREE.MeshStandardMaterial({
+      color: 0x3b593c,
+      roughness: 0.98,
+      metalness: 0.0,
+      side: THREE.BackSide,
+    });
+    const mesh = new THREE.Mesh(geom, mat);
+    mesh.position.set(0, 0, -65);
+    scene.add(mesh);
+    return { mesh, mat };
   }
 
   function drawRoundRect(ctx, x, y, w, h, r) {
@@ -502,28 +687,25 @@ window.PlateauEnvironment = (function () {
   /**
    * Initialise et gère toute la scène 3D du plateau.
    */
-  function createSceneManager(scene) {
-    // Ciel lumineux clair (ciel de centre d'examen français)
-    scene.background = new THREE.Color(0xbad6f5);
-    scene.fog = new THREE.FogExp2(0xc4dcf4, 0.0028);
-
-    // Éclairage naturel solaire + hémisphérique
-    const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x4b5563, 0.78);
+  function createSceneManager(scene, renderer) {
+    // Éclairage principal (piloté dynamiquement par PlateauWeather)
+    const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x4b5c48, 0.78);
     hemiLight.position.set(0, 60, -65);
     scene.add(hemiLight);
 
-    const sunLight = new THREE.DirectionalLight(0xfffbeb, 1.15);
+    const sunLight = new THREE.DirectionalLight(0xfff8e6, 1.22);
     sunLight.position.set(42, 72, -35);
     sunLight.castShadow = true;
     sunLight.shadow.mapSize.width = 2048;
     sunLight.shadow.mapSize.height = 2048;
-    sunLight.shadow.camera.near = 10;
-    sunLight.shadow.camera.far = 220;
-    sunLight.shadow.camera.left = -45;
-    sunLight.shadow.camera.right = 45;
-    sunLight.shadow.camera.top = 90;
-    sunLight.shadow.camera.bottom = -90;
-    sunLight.shadow.bias = -0.0004;
+    sunLight.shadow.camera.near = 15;
+    sunLight.shadow.camera.far = 250;
+    sunLight.shadow.camera.left = -74;
+    sunLight.shadow.camera.right = 74;
+    sunLight.shadow.camera.top = 98;
+    sunLight.shadow.camera.bottom = -98;
+    sunLight.shadow.bias = -0.0003;
+    sunLight.shadow.normalBias = 0.03;
     sunLight.target.position.set(0, 0, -65);
     scene.add(sunLight);
     scene.add(sunLight.target);
@@ -533,25 +715,37 @@ window.PlateauEnvironment = (function () {
     fillLight.position.set(-40, 28, -95);
     scene.add(fillLight);
 
-    // --- SOL : PRAIRIE + DALLE BITUME + BORDURES + CLÔTURE + DÉCOR ---
-    const grassTex = createGrassTexture();
+    // Système météo + dôme céleste + précipitations
+    const weatherSystem = window.PlateauWeather.createWeatherSystem(scene, renderer, {
+      hemiLight,
+      sunLight,
+      fillLight,
+    });
+
+    // --- SOL : PRAIRIE SAISONNIÈRE + COLLINES + ACCOTEMENTS + DALLE BITUME ---
+    const summerGrassTex = createGrassTexture(false);
+    const winterGrassTex = createGrassTexture(true);
     const grassMat = new THREE.MeshStandardMaterial({
-      map: grassTex,
+      map: summerGrassTex,
       roughness: 0.95,
       metalness: 0.0,
     });
-    const grassMesh = new THREE.Mesh(new THREE.PlaneGeometry(420, 480), grassMat);
+    const grassMesh = new THREE.Mesh(new THREE.PlaneGeometry(520, 560), grassMat);
     grassMesh.rotation.x = -Math.PI / 2;
     grassMesh.position.set(0, -0.04, -65);
     grassMesh.receiveShadow = true;
     scene.add(grassMesh);
 
-    const dryAsphaltTex = createAsphaltTexture(false);
-    const wetAsphaltTex = createAsphaltTexture(true);
+    const horizonHills = createHorizonHills(scene);
+
+    const dryAsphalt = createAsphaltTextures('dry');
+    const wetAsphalt = createAsphaltTextures('wet');
+    const winterAsphalt = createAsphaltTextures('winter');
 
     const asphaltMat = new THREE.MeshStandardMaterial({
-      map: dryAsphaltTex,
-      roughness: 0.88,
+      map: dryAsphalt.map,
+      roughnessMap: dryAsphalt.roughnessMap,
+      roughness: 0.92,
       metalness: 0.04,
     });
 
@@ -563,6 +757,20 @@ window.PlateauEnvironment = (function () {
     asphaltMesh.position.set(0, 0, -65);
     asphaltMesh.receiveShadow = true;
     scene.add(asphaltMesh);
+
+    // Accotements stabilisés (gravier) entre bordures béton et clôture
+    const vergeMat = new THREE.MeshStandardMaterial({
+      color: 0x7b7870,
+      roughness: 0.96,
+      metalness: 0.0,
+    });
+    [-padWidth / 2 - 0.95, padWidth / 2 + 0.95].forEach((vx) => {
+      const strip = new THREE.Mesh(new THREE.PlaneGeometry(1.9, padLength + 3.6), vergeMat);
+      strip.rotation.x = -Math.PI / 2;
+      strip.position.set(vx, -0.025, -65);
+      strip.receiveShadow = true;
+      scene.add(strip);
+    });
 
     // Bordures en béton périphériques autour de l'aire bitumée
     const curbMat = new THREE.MeshStandardMaterial({ color: 0xb8bec7, roughness: 0.85 });
@@ -581,10 +789,20 @@ window.PlateauEnvironment = (function () {
       scene.add(m);
     });
 
-    // Clôture métallique périmétrique (repères de vitesse et profondeur)
+    // Clôture métallique périmétrique avec grillage losange (repères de vitesse et profondeur)
     const fenceGroup = new THREE.Group();
     const postMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.5, metalness: 0.6 });
     const railMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.5, metalness: 0.5 });
+    const meshFenceTex = createFenceMeshTexture();
+    const meshFenceMat = new THREE.MeshStandardMaterial({
+      map: meshFenceTex,
+      transparent: true,
+      opacity: 0.68,
+      side: THREE.DoubleSide,
+      roughness: 0.6,
+      metalness: 0.5,
+      depthWrite: false,
+    });
     const fenceX = padWidth / 2 + 1.8;
     const postGeo = new THREE.CylinderGeometry(0.035, 0.035, 1.8, 6);
     for (let z = 14; z >= -144; z -= 6) {
@@ -596,61 +814,164 @@ window.PlateauEnvironment = (function () {
       });
     }
     [-fenceX, fenceX].forEach((fx) => {
-      [0.6, 1.2, 1.72].forEach((h) => {
+      [0.12, 0.95, 1.74].forEach((h) => {
         const rail = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 158), railMat);
         rail.position.set(fx, h, -65);
         fenceGroup.add(rail);
       });
+      const panel = new THREE.Mesh(new THREE.PlaneGeometry(158, 1.66), meshFenceMat);
+      panel.rotation.y = Math.PI / 2;
+      panel.position.set(fx, 0.92, -65);
+      fenceGroup.add(panel);
     });
     scene.add(fenceGroup);
 
     // Abri examinateur / moto-école hors piste (côté gauche à s = 18 m)
     const shelter = new THREE.Group();
-    const shelterWallMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.75 });
-    const shelterRoofMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.6 });
+    const shelterWallMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.78 });
+    const shelterTrimMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.55, metalness: 0.35 });
+    const shelterRoofMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.65 });
     const cabin = new THREE.Mesh(new THREE.BoxGeometry(3.2, 2.6, 5.4), shelterWallMat);
     cabin.position.y = 1.3;
     cabin.castShadow = true;
     cabin.receiveShadow = true;
     shelter.add(cabin);
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(4.0, 0.18, 6.2), shelterRoofMat);
-    roof.position.y = 2.68;
+
+    // Soubassement sombre
+    const plinth = new THREE.Mesh(new THREE.BoxGeometry(3.26, 0.24, 5.46), shelterTrimMat);
+    plinth.position.y = 0.12;
+    shelter.add(plinth);
+
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(4.3, 0.18, 6.4), shelterRoofMat);
+    roof.position.set(0.15, 2.69, 0);
     roof.castShadow = true;
+    roof.receiveShadow = true;
     shelter.add(roof);
-    const windowMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.2, metalness: 0.4 });
-    const win = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.0, 2.8), windowMat);
-    win.position.set(1.61, 1.55, 0);
+
+    // Fine couche de neige sur le toit de l'abri (visible en météo Hiver)
+    const roofSnowMat = new THREE.MeshStandardMaterial({
+      color: 0xaab8c8,
+      roughness: 0.96,
+      metalness: 0.0,
+    });
+    const roofSnow = new THREE.Mesh(new THREE.BoxGeometry(4.24, 0.08, 6.34), roofSnowMat);
+    roofSnow.position.set(0.15, 2.81, 0);
+    roofSnow.visible = false;
+    shelter.add(roofSnow);
+
+    // Poteaux de l'auvent avant
+    const pillarGeo = new THREE.CylinderGeometry(0.045, 0.045, 2.6, 8);
+    [-2.5, 2.5].forEach((pz) => {
+      const pillar = new THREE.Mesh(pillarGeo, shelterTrimMat);
+      pillar.position.set(2.05, 1.3, pz);
+      pillar.castShadow = true;
+      shelter.add(pillar);
+    });
+
+    // Porte d'entrée + encadrement
+    const door = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.05, 0.92), shelterTrimMat);
+    door.position.set(1.61, 1.05, -1.85);
+    shelter.add(door);
+
+    // Baie vitrée examinateur avec éclairage intérieur chaud en météo sombre
+    const windowMat = new THREE.MeshStandardMaterial({
+      color: 0x3b6e8c,
+      emissive: 0xffb860,
+      emissiveIntensity: 0.0,
+      roughness: 0.18,
+      metalness: 0.45,
+    });
+    const win = new THREE.Mesh(new THREE.BoxGeometry(0.07, 1.05, 2.7), windowMat);
+    win.position.set(1.61, 1.56, 0.65);
     shelter.add(win);
+
+    // Montants de fenêtre
+    [-0.25, 0.65, 1.55].forEach((mz) => {
+      const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.09, 1.08, 0.05), shelterTrimMat);
+      mullion.position.set(1.62, 1.56, mz);
+      shelter.add(mullion);
+    });
+
+    // Lumière douce issue de l'abri en météo sombre
+    const shelterWarmLight = new THREE.PointLight(0xffc982, 0, 14, 1.6);
+    shelterWarmLight.position.set(2.3, 2.25, 0.5);
+    shelter.add(shelterWarmLight);
+
     shelter.position.copy(toWorld(18, -9.2, 0));
     scene.add(shelter);
 
-    // Arbres stylisés en arrière-plan (pour richesse spatiale et perception de la vitesse)
-    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c4033, roughness: 0.9 });
-    const leafMat1 = new THREE.MeshStandardMaterial({ color: 0x3b6e38, roughness: 0.85 });
-    const leafMat2 = new THREE.MeshStandardMaterial({ color: 0x2f5a2d, roughness: 0.85 });
-    const treeCoords = [
-      [-18, 6], [-22, -18], [-19, -46], [-25, -72], [-20, -104], [-24, -132],
-      [18, 4], [21, -24], [19, -56], [23, -84], [19, -112], [22, -138],
-      [-8, -152], [0, -155], [9, -151], [-12, 22], [11, 24],
-    ];
-    treeCoords.forEach(([tx, tz], idx) => {
-      const tree = new THREE.Group();
-      const h = 4.2 + (idx % 3) * 1.1;
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.34, h * 0.45, 7), trunkMat);
-      trunk.position.y = h * 0.225;
-      trunk.castShadow = true;
-      tree.add(trunk);
-      const foliage = new THREE.Mesh(
-        new THREE.DodecahedronGeometry(1.8 + (idx % 3) * 0.45, 1),
-        idx % 2 === 0 ? leafMat1 : leafMat2
-      );
-      foliage.position.y = h * 0.68;
-      foliage.scale.y = 1.25;
-      foliage.castShadow = true;
-      tree.add(foliage);
-      tree.position.set(tx, 0, tz);
-      scene.add(tree);
+    // --- CANDÉLABRES / PROJECTEURS DE PISTE (allumés en Hiver sombre, Pluie & Crépuscule) ---
+    const lampPostsGroup = new THREE.Group();
+    const poleSteelMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.48, metalness: 0.72 });
+    const fixtureBodyMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.42, metalness: 0.6 });
+    const lampLensMat = new THREE.MeshStandardMaterial({
+      color: 0xcbd5e1,
+      emissive: 0xffdca8,
+      emissiveIntensity: 0.0,
+      roughness: 0.2,
     });
+    const haloTex = createLightHaloTexture();
+    const lampHaloSprites = [];
+    const lampPointLights = [];
+
+    const lampSList = [6, 36, 68, 100, 130];
+    lampSList.forEach((ls) => {
+      const post = new THREE.Group();
+      const basePedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 0.55, 8), poleSteelMat);
+      basePedestal.position.y = 0.275;
+      basePedestal.castShadow = true;
+      post.add(basePedestal);
+
+      const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.105, 7.6, 8), poleSteelMat);
+      mast.position.y = 3.8;
+      mast.castShadow = true;
+      post.add(mast);
+
+      // Potence orientée vers la piste (+X)
+      const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.055, 1.85, 6), poleSteelMat);
+      arm.rotation.z = -Math.PI / 2 + 0.16;
+      arm.position.set(0.88, 7.65, 0);
+      arm.castShadow = true;
+      post.add(arm);
+
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.12, 0.34), fixtureBodyMat);
+      head.position.set(1.78, 7.76, 0);
+      head.castShadow = true;
+      post.add(head);
+
+      const lens = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.26), lampLensMat);
+      lens.rotation.x = Math.PI / 2;
+      lens.position.set(1.78, 7.69, 0);
+      post.add(lens);
+
+      // Halo volumétrique doux autour du luminaire
+      const haloMat = new THREE.SpriteMaterial({
+        map: haloTex,
+        color: 0xffe4b8,
+        transparent: true,
+        opacity: 0.0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const halo = new THREE.Sprite(haloMat);
+      halo.position.set(1.78, 7.55, 0);
+      halo.scale.set(4.8, 4.8, 1);
+      post.add(halo);
+      lampHaloSprites.push(halo);
+
+      // Source lumineuse chaude éclairant doucement le bitume et les plots
+      const pLight = new THREE.PointLight(0xffd6a0, 0.0, 38, 1.65);
+      pLight.position.set(2.4, 7.35, 0);
+      post.add(pLight);
+      lampPointLights.push(pLight);
+
+      post.position.copy(toWorld(ls, -padWidth / 2 - 0.85, 0));
+      lampPostsGroup.add(post);
+    });
+    scene.add(lampPostsGroup);
+
+    // --- FORÊT RÉALISTE MULTI-ESSENCES (Chênes, Bouleaux, Épicéas, Pins + Buissons) ---
+    const forest = window.PlateauTrees.createForest(scene);
 
     // --- MARQUAGES AU SOL PERMANENTS RÉGLEMENTAIRES ---
     const paintMat = new THREE.MeshBasicMaterial({
@@ -922,21 +1243,107 @@ window.PlateauEnvironment = (function () {
       });
     }
 
+    let currentWeatherId = 'soleil';
+
+    function refreshAsphaltMaterial() {
+      const wet = currentSurface === 'humide';
+      const isWinter = currentWeatherId === 'hiver';
+      if (wet) {
+        asphaltMat.map = wetAsphalt.map;
+        asphaltMat.roughnessMap = wetAsphalt.roughnessMap;
+        asphaltMat.roughness = isWinter ? 0.72 : 0.66;
+        asphaltMat.metalness = 0.06;
+      } else if (isWinter) {
+        asphaltMat.map = winterAsphalt.map;
+        asphaltMat.roughnessMap = winterAsphalt.roughnessMap;
+        asphaltMat.roughness = 0.80;
+        asphaltMat.metalness = 0.04;
+      } else {
+        asphaltMat.map = dryAsphalt.map;
+        asphaltMat.roughnessMap = dryAsphalt.roughnessMap;
+        asphaltMat.roughness = 0.90;
+        asphaltMat.metalness = 0.03;
+      }
+      asphaltMat.needsUpdate = true;
+    }
+
     /**
      * Bascule l'état de piste 'sec' (met en évidence C5) ou 'humide' (bitume mouillé + C4).
      */
     function setSurfaceCondition(condition) {
       currentSurface = condition;
       const wet = condition === 'humide';
-      asphaltMat.map = wet ? wetAsphaltTex : dryAsphaltTex;
-      asphaltMat.roughness = wet ? 0.36 : 0.88;
-      asphaltMat.metalness = wet ? 0.22 : 0.04;
-      asphaltMat.needsUpdate = true;
+      refreshAsphaltMaterial();
 
       if (highlightLineMats.C5 && highlightLineMats.C4) {
-        highlightLineMats.C5.color.setHex(wet ? 0xe2e8f0 : 0xfef08a);
-        highlightLineMats.C4.color.setHex(wet ? 0x38bdf8 : 0xe2e8f0);
+        highlightLineMats.C5.color.setHex(wet ? 0xdbe3ec : 0xfef08a);
+        highlightLineMats.C4.color.setHex(wet ? 0x38bdf8 : 0xdbe3ec);
       }
+    }
+
+    /**
+     * Applique un preset météo complet (ciel, brume, lumières, arbres saisonniers,
+     * prairie/collines, précipitations, lampadaires de piste & abri examinateur).
+     */
+    function setWeather(weatherId) {
+      const preset = weatherSystem.setWeather(weatherId);
+      currentWeatherId = preset.id;
+      const isWinter = preset.id === 'hiver';
+      const isRain = preset.id === 'pluie';
+      const isDusk = preset.id === 'crepuscule';
+      const isOvercast = preset.id === 'couvert';
+
+      // Forêt & végétation (feuillus nus/givrés + sapins enneigés en hiver)
+      forest.setWeatherMode(preset.id);
+
+      // Sol prairie & collines d'horizon
+      grassMat.map = isWinter ? winterGrassTex : summerGrassTex;
+      grassMat.color.setHex(
+        isWinter ? 0xd0dce8 :
+        isRain ? 0xb4c2be :
+        isOvercast ? 0xcfd8d2 :
+        isDusk ? 0xdcc0a8 :
+        0xffffff
+      );
+      grassMat.roughness = isWinter ? 0.92 : isRain ? 0.86 : 0.95;
+      grassMat.needsUpdate = true;
+
+      horizonHills.mat.color.setHex(
+        isWinter ? 0x293545 :
+        isRain ? 0x2c3c36 :
+        isOvercast ? 0x3e5244 :
+        isDusk ? 0x3b3546 :
+        0x3b5c3e
+      );
+
+      // Accotements & bordures béton (légèrement givrés en hiver)
+      vergeMat.color.setHex(isWinter ? 0x9aa8b6 : isRain ? 0x5c5b58 : 0x7b7870);
+      curbMat.color.setHex(isWinter ? 0xcbd5e0 : 0xb8bec7);
+
+      // Neige sur le toit de l'abri examinateur
+      roofSnow.visible = isWinter;
+
+      // Éclairage de l'abri et des candélabres périmétriques en météo sombre / soir
+      const lamp = preset.lampIntensity || 0;
+      lampLensMat.emissiveIntensity = lamp * 2.2;
+      lampLensMat.color.setHex(lamp > 0.1 ? 0xfff3d4 : 0xcbd5e1);
+      lampHaloSprites.forEach((sp) => {
+        sp.material.opacity = lamp * 0.72;
+        sp.visible = lamp > 0.05;
+      });
+      lampPointLights.forEach((pl) => {
+        pl.intensity = lamp * 0.96;
+      });
+
+      windowMat.emissiveIntensity = lamp * 1.35;
+      windowMat.color.setHex(lamp > 0.1 ? 0xffd599 : 0x3b6e8c);
+      shelterWarmLight.intensity = lamp * 1.0;
+
+      // Peinture réglementaire légèrement tempérée en hiver/soir pour rester naturelle mais très lisible
+      paintMat.color.setHex(isWinter ? 0xe0e8f2 : isDusk ? 0xf2ebe4 : 0xf8fafc);
+
+      refreshAsphaltMaterial();
+      return preset;
     }
 
     function setZonesVisible(v) {
@@ -949,19 +1356,24 @@ window.PlateauEnvironment = (function () {
       labelsGroup.visible = v;
     }
 
-    function update(dt) {
+    function update(dt, cameraPos) {
       for (let i = 0; i < animatedChevronMaterials.length; i++) {
         const item = animatedChevronMaterials[i];
         if (!item.bidirectional) {
           item.tex.offset.x -= dt * 0.95;
         }
       }
+      forest.update(dt);
+      weatherSystem.update(dt, cameraPos);
     }
 
     return {
       applyParcours,
       setTrajectoryFilter,
       setSurfaceCondition,
+      setWeather,
+      getWeather: () => weatherSystem.getWeather(),
+      getWeatherOrder: () => weatherSystem.order,
       setZonesVisible,
       setMarkersVisible,
       update,

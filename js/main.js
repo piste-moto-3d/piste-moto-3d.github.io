@@ -32,18 +32,20 @@
   renderer.toneMappingExposure = 1.06;
   viewport.appendChild(renderer.domElement);
 
-  const sceneMgr = Env.createSceneManager(scene);
+  const sceneMgr = Env.createSceneManager(scene, renderer);
 
   // --- ÉTAT GLOBAL DE L'APPLICATION ---
   let currentParcours = 1;
   let currentLayout = Data.getParcoursLayout(1);
   let currentTrajectoryFilter = 'all';
   let currentSurface = 'sec';
+  let currentWeather = 'soleil';
   let currentPresetIdx = 0;
   let hudHidden = false;
   let toastTimer = null;
 
   const TRAJ_CYCLE = ['all', 'none', 'poussette', 'lent1', 'freinage', 'passager', 'slalom_evitement'];
+  const WEATHER_CYCLE = sceneMgr.getWeatherOrder();
 
   // --- RÉFÉRENCES DOM ---
   const hud = document.getElementById('hud');
@@ -58,6 +60,7 @@
   const btnModeRider = document.getElementById('btnModeRider');
   const btnSurfSec = document.getElementById('btnSurfSec');
   const btnSurfHumide = document.getElementById('btnSurfHumide');
+  const weatherButtons = Array.from(document.querySelectorAll('.weather-btn'));
 
   const selectTrajectory = document.getElementById('selectTrajectory');
   const trajectoryInfo = document.getElementById('trajectoryInfo');
@@ -154,6 +157,11 @@
       const next = (currentPresetIdx + dir + count) % count;
       jumpToPreset(next);
     },
+    onCycleWeather(dir) {
+      const idx = WEATHER_CYCLE.indexOf(currentWeather);
+      const next = WEATHER_CYCLE[(idx + dir + WEATHER_CYCLE.length) % WEATHER_CYCLE.length];
+      setWeather(next, true, true);
+    },
     onKeyShortcut(code, e) {
       if (code === 'KeyP') {
         setParcours(currentParcours === 1 ? 2 : 1, true);
@@ -164,6 +172,10 @@
         const next = TRAJ_CYCLE[(idx + 1) % TRAJ_CYCLE.length];
         setTrajectoryFilter(next);
         showToast(`Tracés : ${selectTrajectory.options[selectTrajectory.selectedIndex].text}`);
+      } else if (code === 'KeyL') {
+        const idx = WEATHER_CYCLE.indexOf(currentWeather);
+        const next = WEATHER_CYCLE[(idx + 1) % WEATHER_CYCLE.length];
+        setWeather(next, true, true);
       } else if (code === 'KeyF') {
         controller.togglePointerLock();
       } else if (code === 'KeyH') {
@@ -268,17 +280,33 @@
     updateTrajectoryDescription();
   }
 
-  function setSurface(cond) {
+  function setSurface(cond, notify = true) {
     currentSurface = cond === 'humide' ? 'humide' : 'sec';
     btnSurfSec.classList.toggle('active', currentSurface === 'sec');
     btnSurfHumide.classList.toggle('active', currentSurface === 'humide');
     sceneMgr.setSurfaceCondition(currentSurface);
     minimap.setSurfaceCondition(currentSurface);
-    showToast(
-      currentSurface === 'humide'
-        ? 'Piste humide — Arrêt freinage avant ligne C4 (19,65 m)'
-        : 'Piste sèche — Arrêt freinage avant ligne C5 (15,75 m)'
-    );
+    if (notify) {
+      showToast(
+        currentSurface === 'humide'
+          ? 'Piste humide — Arrêt freinage avant ligne C4 (19,65 m)'
+          : 'Piste sèche — Arrêt freinage avant ligne C5 (15,75 m)'
+      );
+    }
+  }
+
+  function setWeather(weatherId, syncSurface = true, notify = true) {
+    const preset = sceneMgr.setWeather(weatherId);
+    currentWeather = preset.id;
+    weatherButtons.forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.weather === currentWeather);
+    });
+    if (syncSurface && preset.recommendedSurface && preset.recommendedSurface !== currentSurface) {
+      setSurface(preset.recommendedSurface, false);
+    }
+    if (notify) {
+      showToast(`Météo : ${preset.label} — ${preset.description}`);
+    }
   }
 
   function setHudHidden(hidden) {
@@ -302,8 +330,11 @@
   btnModeFreecam.addEventListener('click', () => controller.setMode('freecam'));
   btnModeRider.addEventListener('click', () => controller.setMode('rider'));
 
-  btnSurfSec.addEventListener('click', () => setSurface('sec'));
-  btnSurfHumide.addEventListener('click', () => setSurface('humide'));
+  btnSurfSec.addEventListener('click', () => setSurface('sec', true));
+  btnSurfHumide.addEventListener('click', () => setSurface('humide', true));
+  weatherButtons.forEach((btn) => {
+    btn.addEventListener('click', () => setWeather(btn.dataset.weather, true, true));
+  });
 
   selectTrajectory.addEventListener('change', (e) => setTrajectoryFilter(e.target.value));
   chkZones.addEventListener('change', (e) => sceneMgr.setZonesVisible(e.target.checked));
@@ -366,19 +397,25 @@
     teleZone.textContent = Data.getZoneName(s, x);
   }
 
-  // --- DÉMARRAGE INITIAL (supporte ?parcours=2&preset=5&traj=all&surface=humide) ---
+  // --- DÉMARRAGE INITIAL (supporte ?parcours=2&preset=5&traj=all&surface=humide&weather=hiver) ---
   const params = new URLSearchParams(window.location.search);
   const initParcours = params.get('parcours') === '2' ? 2 : 1;
   const initPreset = Math.max(0, Math.min(6, parseInt(params.get('preset') || '0', 10) || 0));
   const initTraj = params.get('traj');
   const initSurf = params.get('surface');
+  const initWeather = params.get('weather');
 
   setParcours(initParcours, false);
   if (initTraj && TRAJ_CYCLE.includes(initTraj)) {
     setTrajectoryFilter(initTraj);
   }
-  if (initSurf === 'humide') {
-    setSurface('humide');
+  if (initWeather && WEATHER_CYCLE.includes(initWeather)) {
+    setWeather(initWeather, !initSurf, false);
+  } else {
+    setWeather('soleil', false, false);
+  }
+  if (initSurf === 'humide' || initSurf === 'sec') {
+    setSurface(initSurf, false);
   }
   controller.setSpeedKmh(25);
   jumpToPreset(initPreset);
@@ -396,7 +433,7 @@
     lastTime = now;
 
     controller.update(dt);
-    sceneMgr.update(dt);
+    sceneMgr.update(dt, camera.position);
     renderer.render(scene, camera);
 
     // Mise à jour fluide minimap + télémétrie (~30 Hz)

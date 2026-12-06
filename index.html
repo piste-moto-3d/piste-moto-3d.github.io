@@ -70,6 +70,21 @@
         </div>
       </div>
 
+      <!-- Météo & Ambiance -->
+      <div class="section">
+        <div class="section-label">
+          <span>Météo &amp; Ambiance</span>
+          <kbd>L</kbd>
+        </div>
+        <div class="weather-grid" role="group" aria-label="Choix de la météo">
+          <button class="weather-btn active" data-weather="soleil" title="Beau temps lumineux">Soleil</button>
+          <button class="weather-btn" data-weather="couvert" title="Ciel gris couvert">Couvert</button>
+          <button class="weather-btn" data-weather="pluie" title="Pluie &amp; sol mouillé">Pluie</button>
+          <button class="weather-btn" data-weather="hiver" title="Hiver sombre, neige &amp; arbres dénudés">Hiver</button>
+          <button class="weather-btn" data-weather="crepuscule" title="Fin de journée &amp; projecteurs">Soir</button>
+        </div>
+      </div>
+
       <!-- Tracés pédagogiques -->
       <div class="section">
         <div class="section-label">
@@ -205,6 +220,7 @@
             <li><kbd>P</kbd> <span>Basculer Parcours 1 ↔ Parcours 2</span></li>
             <li><kbd>C</kbd> <span>Freecam 3D ↔ Vue Motard (1,55 m)</span></li>
             <li><kbd>T</kbd> <span>Changer l'affichage des tracés</span></li>
+            <li><kbd>L</kbd> <span>Changer la météo (Soleil / Pluie / Hiver…)</span></li>
             <li><kbd>1</kbd> à <kbd>7</kbd> <span>Téléportation rapide sur un atelier</span></li>
             <li><kbd>R</kbd> / <kbd>H</kbd> <span>Retour départ / Masquer l'interface</span></li>
           </ul>
@@ -225,6 +241,7 @@
             <li><kbd>B / ○</kbd> <span>Retour au départ</span></li>
             <li><kbd>Start / Select</kbd> <span>Basculer Parcours 1 ↔ 2</span></li>
             <li><kbd>Croix ← / →</kbd> <span>Atelier précédent / suivant</span></li>
+            <li><kbd>Croix ↑ / ↓</kbd> <span>Changer la météo</span></li>
           </ul>
         </div>
       </div>
@@ -259,6 +276,8 @@
   <!-- Scripts locaux autonomes (fonctionne en file:// et hors ligne) -->
   <script src="vendor/three.min.js"></script>
   <script src="js/trackData.js"></script>
+  <script src="js/trees.js"></script>
+  <script src="js/weather.js"></script>
   <script src="js/environment.js"></script>
   <script src="js/controls.js"></script>
   <script src="js/minimap.js"></script>

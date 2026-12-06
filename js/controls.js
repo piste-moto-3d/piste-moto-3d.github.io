@@ -340,6 +340,8 @@ window.PlateauControls = (function () {
         if ((checkGamepadButtonEdge(gp, 8) || checkGamepadButtonEdge(gp, 9)) && callbacks.onToggleParcours) {
           callbacks.onToggleParcours(); // Select / Start
         }
+        if (checkGamepadButtonEdge(gp, 12) && callbacks.onCycleWeather) callbacks.onCycleWeather(-1); // D-Pad Haut
+        if (checkGamepadButtonEdge(gp, 13) && callbacks.onCycleWeather) callbacks.onCycleWeather(+1); // D-Pad Bas
         if (checkGamepadButtonEdge(gp, 14) && callbacks.onCyclePreset) callbacks.onCyclePreset(-1); // D-Pad Gauche
         if (checkGamepadButtonEdge(gp, 15) && callbacks.onCyclePreset) callbacks.onCyclePreset(+1); // D-Pad Droite
       } else if (state.gamepadConnected) {
