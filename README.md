@@ -4,8 +4,8 @@ Visualiseur et environnement d'entraînement **3D temps réel, gratuit et open s
 
 Pensé pour aider les élèves motards et moniteurs à mémoriser l'implantation exacte de la piste, les repères visuels, les trajectoires et la perception des vitesses — directement dans le navigateur, sans installation et même hors ligne.
 
-> **Site & démo en ligne (GitHub Pages) :** https://zelldonn.github.io/plateau-moto-3d/  
-> **Accès direct au simulateur 3D :** https://zelldonn.github.io/plateau-moto-3d/app.html
+> **Site & démo en ligne (GitHub Pages) :** https://piste-moto-3d.github.io/  
+> **Accès direct au simulateur 3D :** https://piste-moto-3d.github.io/app.html
 
 ![Aperçu 3D du Plateau Moto en temps clair et en hiver sombre](assets/preview.jpeg)
 
@@ -94,8 +94,8 @@ Aucune installation requise :
 
 1. Cloner ou télécharger le dépôt :
    ```bash
-   git clone https://github.com/Zelldonn/plateau-moto-3d.git
-   cd plateau-moto-3d
+   git clone https://github.com/piste-moto-3d/piste-moto-3d.github.io.git
+   cd piste-moto-3d.github.io
    ```
 2. Ouvrir directement `index.html` dans un navigateur récent (ou lancer un petit serveur local, ex. `python3 -m http.server 8000`).
 
