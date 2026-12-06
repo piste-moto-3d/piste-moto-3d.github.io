@@ -327,6 +327,9 @@ window.PlateauWeather = (function () {
     lines.frustumCulled = false;
     scene.add(lines);
 
+    let activeCount = count;
+    geom.setDrawRange(0, activeCount * 2);
+
     function wrap(val, center, size) {
       const half = size * 0.5;
       let d = val - center;
@@ -342,7 +345,7 @@ window.PlateauWeather = (function () {
       const minY = Math.max(0.05, camPos.y - 8);
       const maxY = minY + boxH;
 
-      for (let i = 0; i < count; i++) {
+      for (let i = 0; i < activeCount; i++) {
         const idx = i * 4;
         const spd = drops[idx + 3];
         let x = drops[idx + 0] + windX * dt;
@@ -373,6 +376,10 @@ window.PlateauWeather = (function () {
     return {
       setVisible(v) {
         lines.visible = v;
+      },
+      setDensity(factor) {
+        activeCount = Math.max(200, Math.min(count, Math.round(count * factor)));
+        geom.setDrawRange(0, activeCount * 2);
       },
       update,
     };
@@ -440,6 +447,8 @@ window.PlateauWeather = (function () {
     scene.add(points);
 
     let elapsed = 0;
+    let activeCount = count;
+    geom.setDrawRange(0, activeCount);
 
     function wrap(val, center, size) {
       const half = size * 0.5;
@@ -456,7 +465,7 @@ window.PlateauWeather = (function () {
       const minY = Math.max(0.05, camPos.y - 8);
       const maxY = minY + boxH;
 
-      for (let i = 0; i < count; i++) {
+      for (let i = 0; i < activeCount; i++) {
         const idx = i * 3;
         const fall = meta[idx + 0];
         const phase = meta[idx + 1];
@@ -482,6 +491,10 @@ window.PlateauWeather = (function () {
     return {
       setVisible(v) {
         points.visible = v;
+      },
+      setDensity(factor) {
+        activeCount = Math.max(250, Math.min(count, Math.round(count * factor)));
+        geom.setDrawRange(0, activeCount);
       },
       update,
     };
@@ -560,6 +573,11 @@ window.PlateauWeather = (function () {
       }
     }
 
+    function setQuality(isEco) {
+      rain.setDensity(isEco ? 0.42 : 1.0);
+      snow.setDensity(isEco ? 0.45 : 1.0);
+    }
+
     setWeather('soleil');
 
     return {
@@ -568,6 +586,7 @@ window.PlateauWeather = (function () {
       getWeather: () => currentPreset,
       getWeatherId: () => currentId,
       setWeather,
+      setQuality,
       update,
     };
   }

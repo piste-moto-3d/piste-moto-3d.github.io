@@ -18,10 +18,11 @@ Pensé pour aider les élèves motards et moniteurs à mémoriser l'implantation
   - 5 rubans de trajectoires animés (Poussette, Lent solo, Freinage d'urgence, Lent avec passager, Slalom & Évitement) filtrables individuellement ou masquables.
   - Affichage des zones neutralisées, radars cinémomètres (C6 / C7) et repères métriques.
   - Bascule d'adhérence **Sec (ligne C5)** / **Humide (ligne C4)**.
-- **Navigation libre & télémétrie** :
+- **Navigation libre, visite guidée & télémétrie** :
   - **Freecam 3D libre** et **Vue Motard** (hauteur d'œil `1,55 m`), vitesse réglable en km/h (paliers rapides `6`, `18`, `40`, `50`, `90 km/h`).
-  - **Minimap tactique 2D interactive** (clic pour se téléporter n'importe où sur la piste) + 7 points de vue rapides (`1` à `7`).
-  - Support natif **Clavier (AZERTY / QWERTY) + Souris** et **Manette (Xbox / PlayStation / USB)**.
+  - **Visite guidée (`▶ Suivre` / touche `G`)** : suit automatiquement le tracé sélectionné (ou l'enchaînement des 5 ateliers) à hauteur motard et allure réaliste.
+  - **Minimap tactique 2D interactive** (clic ou toucher pour se téléporter n'importe où sur la piste) + 7 points de vue rapides (`1` à `7`).
+  - Support natif **Mobile & Tablette** (joystick virtuel multi-touch, menu tiroir pliable, minimap escamotable, profil graphique *Éco* automatique et manifeste PWA installable), **Clavier (AZERTY / QWERTY) + Souris** et **Manette (Xbox / PlayStation / USB)**.
 - **Environnement réaliste & 5 ambiances météo** :
   - Forêt procédurale multi-essences (chênes, bouleaux, épicéas, pins sylvestres et buissons) avec feuillage animé par le vent et transition hivernale.
   - 5 météos dynamiques : **Soleil**, **Couvert**, **Pluie** (averse 3D + bitume mouillé), **Hiver sombre** (brume glacée, flocons 3D, feuillus dénudés givrés, conifères enneigés et éclairage de piste) et **Crépuscule**.
@@ -44,8 +45,17 @@ Pensé pour aider les élèves motards et moniteurs à mémoriser l'implantation
 | `C` | Basculer **Freecam ↔ Vue Motard** |
 | `L` | Changer la **météo** (`Soleil` → `Couvert` → `Pluie` → `Hiver` → `Soir`) |
 | `T` | Changer l'affichage des **tracés au sol** |
+| `G` | Lancer / arrêter la **visite guidée** (suivi auto du tracé) |
 | `1` à `7` | Téléportation rapide sur un atelier / vue aérienne |
 | `R` / `H` / `M` | Retour départ / Masquer le HUD / Ouvrir l'aide & réglages |
+
+### Mobile & Tablette (Tactile)
+
+- **Joystick gauche** : avancer / reculer / déplacement latéral (analogique)
+- **Glisser sur l'écran (droite)** : orienter le regard (multi-touch simultané avec le joystick)
+- **Boutons `▲ / ▼` & `Freecam / Motard`** (bas droite) : altitude en Freecam et bascule de caméra
+- **`☰ Réglages` / `Plan` / `▶ Suivre`** (barre supérieure) : tiroir complet, minimap pliable et suivi auto des tracés
+- **Qualité graphique (`Auto` / `Éco` / `Haute`)** dans `Aide (?)` : réduit automatiquement le pixel ratio, les ombres et les particules sur smartphone pour rester fluide.
 
 ### Manette (HTML5 Gamepad API)
 
@@ -70,6 +80,8 @@ Vous pouvez partager directement une vue précise via les paramètres d'URL :
 - `traj` : `all`, `none`, `poussette`, `lent1`, `freinage`, `passager`, `slalom_evitement`
 - `surface` : `sec` ou `humide`
 - `weather` : `soleil`, `couvert`, `pluie`, `hiver`, `crepuscule`
+- `tour` : `1` pour démarrer immédiatement la visite guidée
+- `quality` : `auto`, `eco` ou `high`
 
 ---
 
@@ -91,7 +103,9 @@ Aucune installation requise :
 ```text
 .
 ├── index.html          # Interface HUD, modale d'aide et point d'entrée
-├── style.css           # Styles de l'interface HUD
+├── style.css           # Styles HUD desktop & responsive mobile (tiroir, joystick)
+├── manifest.json       # Manifeste PWA (ajout sur écran d'accueil mobile)
+├── icon.svg            # Icône vectorielle de l'application
 ├── js/
 │   ├── trackData.js    # Données réglementaires (cônes, piquets, lignes, tracés, presets)
 │   ├── trees.js        # Forêt procédurale réaliste (4 essences, textures, vent GPU, hiver)

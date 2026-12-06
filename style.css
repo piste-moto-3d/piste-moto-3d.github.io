@@ -29,11 +29,14 @@ html, body {
   width: 100%;
   height: 100%;
   overflow: hidden;
+  overscroll-behavior: none;
   background: #0f172a;
   color: var(--text-main);
   font-family: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
   user-select: none;
+  -webkit-user-select: none;
 }
 
 #viewport {
@@ -41,7 +44,9 @@ html, body {
   inset: 0;
   width: 100vw;
   height: 100vh;
+  height: 100dvh;
   cursor: grab;
+  touch-action: none;
 }
 
 #viewport:active {
@@ -194,6 +199,54 @@ html, body {
   font-size: 11px;
   color: var(--text-muted);
   margin-top: 2px;
+}
+
+.brand-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.drawer-close-btn {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid var(--border-glass);
+  background: rgba(30, 41, 59, 0.85);
+  color: #f8fafc;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(2, 6, 23, 0.56);
+  pointer-events: auto;
+  z-index: 20;
+}
+
+.mobile-menu-btn {
+  position: fixed;
+  top: max(10px, env(safe-area-inset-top));
+  left: max(10px, env(safe-area-inset-left));
+  z-index: 18;
+  pointer-events: auto;
+}
+
+.menu-icon {
+  font-size: 14px;
+  line-height: 1;
+}
+
+.tool-btn.mobile-menu-btn,
+.tool-btn.mobile-only-btn,
+.btn-label-short {
+  display: none;
 }
 
 .spec-pill {
@@ -351,18 +404,50 @@ kbd {
   box-shadow: 0 2px 10px rgba(194, 65, 12, 0.45);
 }
 
-/* Select */
+/* Select + bouton Visite guidée */
+.traj-control-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 5px;
+  align-items: stretch;
+}
+
 .select-input {
   width: 100%;
+  min-width: 0;
   background: rgba(2, 6, 23, 0.65);
   color: var(--text-main);
   border: 1px solid var(--border-glass);
   border-radius: var(--radius-md);
-  padding: 7px 10px;
-  font-size: 12px;
+  padding: 7px 8px;
+  font-size: 11.5px;
   font-weight: 600;
   cursor: pointer;
   outline: none;
+}
+
+.tour-btn {
+  border: 1px solid rgba(34, 197, 94, 0.45);
+  background: rgba(34, 197, 94, 0.16);
+  color: #86efac;
+  border-radius: var(--radius-md);
+  padding: 0 9px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.16s ease;
+}
+.tour-btn:hover {
+  background: rgba(34, 197, 94, 0.28);
+  color: #ffffff;
+}
+.tour-btn.playing,
+.tool-btn.playing {
+  background: #16a34a;
+  border-color: #4ade80;
+  color: #ffffff;
+  box-shadow: 0 2px 12px rgba(34, 197, 94, 0.45);
 }
 .select-input:focus {
   border-color: var(--accent-orange);
@@ -788,27 +873,355 @@ kbd {
   background: var(--accent-orange-hover);
 }
 
+.segmented-3 {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.settings-quality-row {
+  margin-top: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.quality-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #e2e8f0;
+}
+.quality-label small {
+  color: var(--text-muted);
+  font-weight: 600;
+}
+.settings-quality-row .segmented {
+  min-width: 240px;
+}
+
+.touch-help-note {
+  margin-top: 11px;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: #cbd5e1;
+  background: rgba(30, 41, 59, 0.65);
+  border-left: 3px solid var(--accent-blue);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+}
+
+/* Contrôles tactiles mobiles (joystick + altitude + mode) */
+.touch-controls {
+  display: none;
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 16;
+}
+
+body.touch-ui .touch-controls {
+  display: block;
+}
+
+.joystick-zone {
+  position: fixed;
+  bottom: max(18px, env(safe-area-inset-bottom));
+  left: max(16px, env(safe-area-inset-left));
+  width: 118px;
+  height: 118px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.joystick-ring {
+  position: relative;
+  width: 108px;
+  height: 108px;
+  border-radius: 50%;
+  background: rgba(15, 23, 42, 0.44);
+  border: 2px solid rgba(226, 232, 240, 0.34);
+  box-shadow: 0 8px 24px rgba(2, 6, 23, 0.4);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.joystick-ring::after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: rgba(226, 232, 240, 0.25);
+}
+
+.joystick-knob {
+  position: absolute;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #ff8a42, #ea580c);
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  box-shadow: 0 4px 14px rgba(234, 88, 12, 0.55);
+  transform: translate(0px, 0px);
+  will-change: transform;
+  pointer-events: none;
+}
+
+.joystick-zone.active .joystick-ring {
+  border-color: rgba(255, 138, 66, 0.78);
+  background: rgba(15, 23, 42, 0.62);
+}
+
+.touch-right-controls {
+  position: fixed;
+  bottom: max(18px, env(safe-area-inset-bottom));
+  right: max(14px, env(safe-area-inset-right));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.touch-alt-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.touch-circle-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(226, 232, 240, 0.36);
+  background: rgba(15, 23, 42, 0.68);
+  color: #f8fafc;
+  font-size: 15px;
+  font-weight: 800;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 6px 16px rgba(2, 6, 23, 0.45);
+  touch-action: none;
+}
+
+.touch-circle-btn.active {
+  background: var(--accent-orange);
+  border-color: #ffffff;
+}
+
+.touch-pill-btn {
+  border: 1px solid rgba(226, 232, 240, 0.34);
+  background: rgba(15, 23, 42, 0.78);
+  color: #f8fafc;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 7px 11px;
+  border-radius: 999px;
+  cursor: pointer;
+  box-shadow: 0 6px 16px rgba(2, 6, 23, 0.45);
+  touch-action: manipulation;
+}
+
+.touch-pill-btn.rider-active {
+  background: rgba(255, 106, 26, 0.88);
+  border-color: #fdba74;
+}
+
+@media (pointer: coarse) {
+  .touch-controls {
+    display: block;
+  }
+  .panel,
+  .tool-btn,
+  .telemetry-bar,
+  .toast,
+  .floating-restore {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: rgba(15, 23, 42, 0.90);
+  }
+}
+
 @media (max-width: 1120px) {
   .panel-left {
     max-height: calc(100vh - 88px);
   }
 }
 
-@media (max-width: 960px) {
-  .panel-left {
-    width: 265px;
+/* Mode compact Mobile Portrait & Paysage : tiroir coulissant + minimap pliable */
+@media (max-width: 900px), (max-height: 540px) {
+  .panel,
+  .tool-btn,
+  .telemetry-bar,
+  .toast,
+  .floating-restore {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: rgba(15, 23, 42, 0.92);
   }
+
+  .tool-btn.mobile-menu-btn,
+  .tool-btn.mobile-only-btn {
+    display: inline-flex;
+  }
+
+  .desktop-only-btn {
+    display: none !important;
+  }
+
+  .btn-label-full {
+    display: none;
+  }
+  .btn-label-short {
+    display: inline;
+  }
+
+  kbd {
+    display: none;
+  }
+
+  .drawer-close-btn {
+    display: inline-flex;
+  }
+
+  /* Tiroir latéral gauche fermé par défaut sur mobile */
+  .panel-left {
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: min(312px, 86vw);
+    max-height: 100vh;
+    max-height: 100dvh;
+    border-radius: 0 16px 16px 0;
+    padding: max(14px, env(safe-area-inset-top)) 14px max(18px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+    z-index: 26;
+    transform: translateX(-108%);
+    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .panel-left.drawer-open {
+    transform: translateX(0);
+  }
+
+  /* Barre supérieure droite adaptée aux encoches */
+  .panel-right-stack {
+    top: max(10px, env(safe-area-inset-top));
+    right: max(10px, env(safe-area-inset-right));
+    gap: 8px;
+    z-index: 18;
+  }
+
+  .toolbar {
+    gap: 5px;
+  }
+
+  .tool-btn {
+    padding: 7px 10px;
+    font-size: 11.5px;
+  }
+
+  /* Minimap masquée par défaut sur mobile, ouverte via bouton "Plan" */
+  .minimap-card {
+    display: none;
+    padding: 8px;
+    max-height: calc(100dvh - 120px);
+    overflow-y: auto;
+  }
+  .minimap-card.mobile-open {
+    display: flex;
+  }
+  #minimapCanvas {
+    width: 112px;
+    height: auto;
+  }
+
+  /* Télémétrie compacte en bas (laisse la place au joystick gauche et aux boutons droite) */
+  .telemetry-bar {
+    bottom: max(12px, env(safe-area-inset-bottom));
+    padding: 6px 12px;
+    gap: 9px;
+    z-index: 15;
+  }
+
+  .tele-item {
+    min-width: 56px;
+  }
+  .tele-label {
+    font-size: 8.5px;
+  }
+  .tele-value {
+    font-size: 12.5px;
+  }
+  .tele-coords-item,
+  .tele-coords-divider,
+  .tele-zone,
+  .tele-zone-divider {
+    display: none;
+  }
+
+  .toast {
+    top: max(54px, calc(env(safe-area-inset-top) + 44px));
+    max-width: calc(100vw - 24px);
+    font-size: 11.5px;
+    padding: 7px 13px;
+    text-align: center;
+  }
+
   .modal-grid {
     grid-template-columns: 1fr;
   }
   .settings-row {
     grid-template-columns: 1fr;
   }
-  .telemetry-bar {
-    gap: 10px;
-    padding: 7px 14px;
+  .modal-card {
+    padding: 16px;
   }
-  .tele-zone {
-    display: none;
+}
+
+/* Portrait étroit : remonte le joystick et les boutons droits au-dessus de la télémétrie */
+@media (max-width: 560px) and (min-height: 541px) {
+  .joystick-zone {
+    bottom: max(68px, calc(env(safe-area-inset-bottom) + 58px));
+    left: max(14px, env(safe-area-inset-left));
+  }
+  .touch-right-controls {
+    bottom: max(68px, calc(env(safe-area-inset-bottom) + 58px));
+    right: max(14px, env(safe-area-inset-right));
+  }
+}
+
+/* Ajustements spécifiques smartphone paysage (hauteur faible) */
+@media (max-height: 500px) {
+  .joystick-zone {
+    width: 96px;
+    height: 96px;
+    bottom: max(10px, env(safe-area-inset-bottom));
+    left: max(12px, env(safe-area-inset-left));
+  }
+  .joystick-ring {
+    width: 88px;
+    height: 88px;
+  }
+  .joystick-knob {
+    width: 38px;
+    height: 38px;
+  }
+  .touch-right-controls {
+    bottom: max(10px, env(safe-area-inset-bottom));
+    right: max(12px, env(safe-area-inset-right));
+    gap: 6px;
+  }
+  .touch-circle-btn {
+    width: 38px;
+    height: 38px;
+    font-size: 13px;
+  }
+  #minimapCanvas {
+    width: 82px;
   }
 }

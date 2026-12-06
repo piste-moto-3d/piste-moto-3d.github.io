@@ -2,9 +2,14 @@
 <html lang="fr">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="Simulateur 3D gratuit et open source du plateau moto français (Arrêté 2020, Parcours 1 &amp; 2) avec arbres réalistes, météos dynamiques, clavier/souris et manette." />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="description" content="Simulateur 3D gratuit et open source du plateau moto français (Arrêté 2020, Parcours 1 &amp; 2) avec arbres réalistes, météos dynamiques, tactile mobile, clavier/souris et manette." />
   <title>Plateau Moto 3D — Entraînement Réglementaire (Parcours 1 & 2)</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml" />
+  <link rel="manifest" href="manifest.json" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -24,16 +29,28 @@
 
   <!-- Interface HUD complète -->
   <div id="hud" class="hud">
-    <!-- Panneau gauche : Contrôles du plateau -->
-    <aside class="panel panel-left">
+    <!-- Voile de fermeture du tiroir réglages sur mobile -->
+    <div id="drawerBackdrop" class="drawer-backdrop hidden" aria-hidden="true"></div>
+
+    <!-- Bouton mobile d'ouverture du tiroir réglages -->
+    <button id="btnOpenDrawer" class="tool-btn mobile-menu-btn" aria-label="Ouvrir les réglages" aria-expanded="false">
+      <span class="menu-icon" aria-hidden="true">☰</span>
+      <span>Réglages</span>
+    </button>
+
+    <!-- Panneau gauche : Contrôles du plateau (tiroir sur mobile) -->
+    <aside id="panelLeft" class="panel panel-left">
       <div class="brand-header">
         <div>
           <h1>PLATEAU MOTO 3D</h1>
           <p class="subtitle">Arrêté 2020 • Piste 130 m × 6 m</p>
         </div>
-        <span class="spec-pill" title="19 cônes orange + 5 cônes bleus + 4 piquets (1,20 m)">
-          24 cônes • 4 piquets
-        </span>
+        <div class="brand-header-actions">
+          <span class="spec-pill" title="19 cônes orange + 5 cônes bleus + 4 piquets (1,20 m)">
+            24 cônes • 4 piquets
+          </span>
+          <button id="btnCloseDrawer" class="drawer-close-btn" aria-label="Fermer les réglages">&times;</button>
+        </div>
       </div>
 
       <!-- Sélecteur Parcours 1 / Parcours 2 -->
@@ -92,15 +109,20 @@
           <span>Tracés au sol</span>
           <kbd>T</kbd>
         </div>
-        <select id="selectTrajectory" class="select-input">
-          <option value="all">Tous les tracés (parcours complet)</option>
-          <option value="none">Masqués — Mode Examen pur</option>
-          <option value="poussette">1. Sans moteur (Poussette)</option>
-          <option value="lent1">2. Lent solo (Chrono ≥ 16 s + Point 4)</option>
-          <option value="freinage">3. Demi-tour &amp; Freinage (≥ 50 km/h)</option>
-          <option value="passager">4. Lent avec passager</option>
-          <option value="slalom_evitement">5. Slalom (40 km/h) &amp; Évitement (50 km/h)</option>
-        </select>
+        <div class="traj-control-row">
+          <select id="selectTrajectory" class="select-input">
+            <option value="all">Tous les tracés (parcours complet)</option>
+            <option value="none">Masqués — Mode Examen pur</option>
+            <option value="poussette">1. Sans moteur (Poussette)</option>
+            <option value="lent1">2. Lent solo (Chrono ≥ 16 s + Point 4)</option>
+            <option value="freinage">3. Demi-tour &amp; Freinage (≥ 50 km/h)</option>
+            <option value="passager">4. Lent avec passager</option>
+            <option value="slalom_evitement">5. Slalom (40 km/h) &amp; Évitement (50 km/h)</option>
+          </select>
+          <button id="btnAutoTour" class="tour-btn" title="Visite guidée : suivre automatiquement le tracé (G)">
+            ▶ Suivre
+          </button>
+        </div>
         <div id="trajectoryInfo" class="traj-info hidden"></div>
       </div>
 
@@ -148,25 +170,31 @@
     <!-- Colonne droite : Actions rapides & Minimap tactique -->
     <aside class="panel-right-stack">
       <div class="toolbar">
-        <button id="btnGamepadStatus" class="tool-btn gamepad-pill" title="Contrôles Clavier &amp; Manette">
+        <button id="btnQuickTour" class="tool-btn mobile-only-btn" title="Suivre automatiquement le tracé">
+          ▶ Suivre
+        </button>
+        <button id="btnToggleMinimap" class="tool-btn mobile-only-btn" title="Afficher ou masquer le plan de piste" aria-expanded="false">
+          Plan
+        </button>
+        <button id="btnGamepadStatus" class="tool-btn gamepad-pill desktop-only-btn" title="Contrôles Clavier &amp; Manette">
           <span id="gamepadDot" class="status-dot"></span>
           <span id="gamepadText">Manette : en attente</span>
         </button>
-        <button id="btnPointerLock" class="tool-btn" title="Capturer la souris (double-clic ou F)">
+        <button id="btnPointerLock" class="tool-btn desktop-only-btn" title="Capturer la souris (double-clic ou F)">
           Souris FPS <kbd>F</kbd>
         </button>
         <button id="btnHelp" class="tool-btn" title="Aide &amp; réglages (M)">
-          Aide <kbd>M</kbd>
+          <span class="btn-label-full">Aide</span><span class="btn-label-short">?</span> <kbd>M</kbd>
         </button>
-        <button id="btnHideHud" class="tool-btn icon-only" title="Masquer l'interface (H)">
+        <button id="btnHideHud" class="tool-btn icon-only desktop-only-btn" title="Masquer l'interface (H)">
           H
         </button>
       </div>
 
-      <div class="panel minimap-card">
+      <div id="minimapCard" class="panel minimap-card">
         <div class="minimap-header">
           <span id="minimapTitle">PLAN — PARCOURS 1</span>
-          <span class="minimap-hint">Cliquer pour téléporter</span>
+          <span class="minimap-hint">Toucher / cliquer pour téléporter</span>
         </div>
         <canvas id="minimapCanvas" width="150" height="390"></canvas>
         <div class="minimap-legend">
@@ -176,6 +204,25 @@
         </div>
       </div>
     </aside>
+
+    <!-- Contrôles tactiles mobiles (joystick virtuel gauche + altitude/caméra droite) -->
+    <div id="touchControls" class="touch-controls" aria-hidden="true">
+      <div id="mobileJoystick" class="joystick-zone" aria-label="Joystick de déplacement">
+        <div class="joystick-ring">
+          <div id="mobileJoystickKnob" class="joystick-knob"></div>
+        </div>
+      </div>
+
+      <div id="touchRightControls" class="touch-right-controls">
+        <div id="touchAltStack" class="touch-alt-stack">
+          <button id="btnTouchUp" class="touch-circle-btn" type="button" aria-label="Monter">▲</button>
+          <button id="btnTouchDown" class="touch-circle-btn" type="button" aria-label="Descendre">▼</button>
+        </div>
+        <button id="btnTouchMode" class="touch-pill-btn" type="button" title="Basculer Freecam / Vue Motard">
+          Freecam
+        </button>
+      </div>
+    </div>
 
     <!-- Barre inférieure : Télémétrie temps réel -->
     <footer class="telemetry-bar">
@@ -188,12 +235,12 @@
         <span class="tele-label">DISTANCE PISTE</span>
         <span id="teleDist" class="tele-value">0,0 <small>/ 130 m</small></span>
       </div>
-      <div class="tele-divider"></div>
-      <div class="tele-item">
+      <div class="tele-divider tele-coords-divider"></div>
+      <div class="tele-item tele-coords-item">
         <span class="tele-label">LATÉRAL / ALT.</span>
         <span id="teleCoords" class="tele-value">0,00 m • 1,55 m</span>
       </div>
-      <div class="tele-divider"></div>
+      <div class="tele-divider tele-zone-divider"></div>
       <div class="tele-item tele-zone">
         <span class="tele-label">ZONE ACTUELLE</span>
         <span id="teleZone" class="tele-value">Départ / Poussette</span>
@@ -221,6 +268,7 @@
             <li><kbd>P</kbd> <span>Basculer Parcours 1 ↔ Parcours 2</span></li>
             <li><kbd>C</kbd> <span>Freecam 3D ↔ Vue Motard (1,55 m)</span></li>
             <li><kbd>T</kbd> <span>Changer l'affichage des tracés</span></li>
+            <li><kbd>G</kbd> <span>Lancer / arrêter le suivi auto du tracé</span></li>
             <li><kbd>L</kbd> <span>Changer la météo (Soleil / Pluie / Hiver…)</span></li>
             <li><kbd>1</kbd> à <kbd>7</kbd> <span>Téléportation rapide sur un atelier</span></li>
             <li><kbd>R</kbd> / <kbd>H</kbd> <span>Retour départ / Masquer l'interface</span></li>
@@ -248,14 +296,14 @@
       </div>
 
       <div class="modal-settings">
-        <h3>Réglages caméra</h3>
+        <h3>Réglages caméra, tactile &amp; performances</h3>
         <div class="settings-row">
           <label class="setting-ctrl">
             <span>Sensibilité manette : <strong id="lblGpSens">2.3</strong></span>
             <input type="range" id="sliderGpSens" min="0.8" max="5.0" step="0.1" value="2.3" class="range-input" />
           </label>
           <label class="setting-ctrl">
-            <span>Sensibilité souris : <strong id="lblMouseSens">1.0</strong></span>
+            <span>Sensibilité souris / tactile : <strong id="lblMouseSens">1.0</strong></span>
             <input type="range" id="sliderMouseSens" min="0.3" max="2.5" step="0.1" value="1.0" class="range-input" />
           </label>
           <label class="toggle-row">
@@ -263,6 +311,17 @@
             <span>Inverser l'axe vertical (Y)</span>
           </label>
         </div>
+        <div class="settings-quality-row">
+          <span class="quality-label">Qualité graphique <small id="lblQualityInfo">(Auto)</small></span>
+          <div class="segmented segmented-3" role="group" aria-label="Qualité graphique">
+            <button class="seg-btn quality-btn active" data-quality="auto">Auto</button>
+            <button class="seg-btn quality-btn" data-quality="eco">Éco (Mobile)</button>
+            <button class="seg-btn quality-btn" data-quality="high">Haute</button>
+          </div>
+        </div>
+        <p class="touch-help-note">
+          <strong>Sur mobile / tablette :</strong> utilisez le joystick gauche pour vous déplacer, glissez sur la piste pour orienter la caméra, ou appuyez sur <strong>▶ Suivre</strong> pour parcourir automatiquement les ateliers à hauteur motard.
+        </p>
       </div>
 
       <div class="modal-footer">

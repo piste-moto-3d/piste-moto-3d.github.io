@@ -1356,6 +1356,18 @@ window.PlateauEnvironment = (function () {
       labelsGroup.visible = v;
     }
 
+    function setQuality(isEco) {
+      const targetSize = isEco ? 1024 : 2048;
+      if (sunLight.shadow.mapSize.width !== targetSize) {
+        sunLight.shadow.mapSize.set(targetSize, targetSize);
+        if (sunLight.shadow.map) {
+          sunLight.shadow.map.dispose();
+          sunLight.shadow.map = null;
+        }
+      }
+      weatherSystem.setQuality(isEco);
+    }
+
     function update(dt, cameraPos) {
       for (let i = 0; i < animatedChevronMaterials.length; i++) {
         const item = animatedChevronMaterials[i];
@@ -1372,6 +1384,7 @@ window.PlateauEnvironment = (function () {
       setTrajectoryFilter,
       setSurfaceCondition,
       setWeather,
+      setQuality,
       getWeather: () => weatherSystem.getWeather(),
       getWeatherOrder: () => weatherSystem.order,
       setZonesVisible,

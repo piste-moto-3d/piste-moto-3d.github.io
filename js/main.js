@@ -35,11 +35,16 @@
   const sceneMgr = Env.createSceneManager(scene, renderer);
 
   // --- ÉTAT GLOBAL DE L'APPLICATION ---
+  const isCoarsePointer = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+  const isMobileUA = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+  const isMobileDevice = isCoarsePointer || isMobileUA;
+
   let currentParcours = 1;
   let currentLayout = Data.getParcoursLayout(1);
   let currentTrajectoryFilter = 'all';
   let currentSurface = 'sec';
   let currentWeather = 'soleil';
+  let currentQualityMode = 'auto';
   let currentPresetIdx = 0;
   let hudHidden = false;
   let toastTimer = null;
@@ -49,6 +54,13 @@
 
   // --- RÉFÉRENCES DOM ---
   const hud = document.getElementById('hud');
+  const panelLeft = document.getElementById('panelLeft');
+  const drawerBackdrop = document.getElementById('drawerBackdrop');
+  const btnOpenDrawer = document.getElementById('btnOpenDrawer');
+  const btnCloseDrawer = document.getElementById('btnCloseDrawer');
+  const btnToggleMinimap = document.getElementById('btnToggleMinimap');
+  const minimapCard = document.getElementById('minimapCard');
+
   const btnShowHud = document.getElementById('btnShowHud');
   const btnHideHud = document.getElementById('btnHideHud');
   const crosshair = document.getElementById('crosshair');
@@ -64,6 +76,8 @@
 
   const selectTrajectory = document.getElementById('selectTrajectory');
   const trajectoryInfo = document.getElementById('trajectoryInfo');
+  const btnAutoTour = document.getElementById('btnAutoTour');
+  const btnQuickTour = document.getElementById('btnQuickTour');
   const chkZones = document.getElementById('chkZones');
   const chkMarkers = document.getElementById('chkMarkers');
 
@@ -81,6 +95,13 @@
   const minimapTitle = document.getElementById('minimapTitle');
   const minimapCanvas = document.getElementById('minimapCanvas');
 
+  const mobileJoystick = document.getElementById('mobileJoystick');
+  const mobileJoystickKnob = document.getElementById('mobileJoystickKnob');
+  const touchAltStack = document.getElementById('touchAltStack');
+  const btnTouchUp = document.getElementById('btnTouchUp');
+  const btnTouchDown = document.getElementById('btnTouchDown');
+  const btnTouchMode = document.getElementById('btnTouchMode');
+
   const teleSpeed = document.getElementById('teleSpeed');
   const teleDist = document.getElementById('teleDist');
   const teleCoords = document.getElementById('teleCoords');
@@ -95,6 +116,8 @@
   const sliderMouseSens = document.getElementById('sliderMouseSens');
   const lblMouseSens = document.getElementById('lblMouseSens');
   const chkInvertY = document.getElementById('chkInvertY');
+  const qualityButtons = Array.from(document.querySelectorAll('.quality-btn'));
+  const lblQualityInfo = document.getElementById('lblQualityInfo');
 
   // --- TOAST ---
   function showToast(msg) {
@@ -106,12 +129,27 @@
     }, 2400);
   }
 
-  // --- CONTRÔLEUR CAMÉRA & MANETTE ---
+  // --- CONTRÔLEUR CAMÉRA, TACTILE & MANETTE ---
+  function syncTouchModeUI(mode) {
+    const isRider = mode === 'rider';
+    if (touchAltStack) touchAltStack.classList.toggle('hidden', isRider);
+    if (btnTouchMode) {
+      btnTouchMode.textContent = isRider ? 'Motard' : 'Freecam';
+      btnTouchMode.classList.toggle('rider-active', isRider);
+    }
+  }
+
   const controller = Ctrl.createCameraController(camera, renderer.domElement, {
     onModeChange(mode) {
       btnModeFreecam.classList.toggle('active', mode === 'freecam');
       btnModeRider.classList.toggle('active', mode === 'rider');
+      syncTouchModeUI(mode);
       showToast(mode === 'rider' ? 'Mode Vue Motard (hauteur 1,55 m)' : 'Mode Freecam 3D libre');
+    },
+    onManualMove() {
+      if (autoTour.active) {
+        stopAutoTour('Reprise en main manuelle');
+      }
     },
     onSpeedChange(kmh) {
       sliderSpeed.value = kmh;
@@ -172,6 +210,8 @@
         const next = TRAJ_CYCLE[(idx + 1) % TRAJ_CYCLE.length];
         setTrajectoryFilter(next);
         showToast(`Tracés : ${selectTrajectory.options[selectTrajectory.selectedIndex].text}`);
+      } else if (code === 'KeyG') {
+        toggleAutoTour();
       } else if (code === 'KeyL') {
         const idx = WEATHER_CYCLE.indexOf(currentWeather);
         const next = WEATHER_CYCLE[(idx + 1) % WEATHER_CYCLE.length];
@@ -194,8 +234,197 @@
     },
   });
 
+  // Branchement du joystick virtuel & boutons tactiles
+  controller.attachTouchUI({
+    joystickEl: mobileJoystick,
+    knobEl: mobileJoystickKnob,
+    btnUp: btnTouchUp,
+    btnDown: btnTouchDown,
+  });
+
+  if (isMobileDevice) {
+    document.body.classList.add('touch-ui');
+  }
+  window.addEventListener('touchstart', () => {
+    document.body.classList.add('touch-ui');
+  }, { once: true, passive: true });
+
+  // --- TIROIR RÉGLAGES & MINIMAP PLIABLE SUR MOBILE ---
+  function isCompactViewport() {
+    return window.innerWidth <= 900 || window.innerHeight <= 540;
+  }
+
+  function setDrawerOpen(open) {
+    panelLeft.classList.toggle('drawer-open', open);
+    drawerBackdrop.classList.toggle('hidden', !open);
+    btnOpenDrawer.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+
+  function setMinimapMobileOpen(open) {
+    minimapCard.classList.toggle('mobile-open', open);
+    btnToggleMinimap.classList.toggle('active', open);
+    btnToggleMinimap.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+
+  // --- VISITE GUIDÉE / SUIVI AUTOMATIQUE DES TRACÉS ---
+  const AUTO_TOUR_SPEEDS_KMH = {
+    poussette: 7,
+    lent1: 10,
+    freinage: 46,
+    passager: 11,
+    slalom_evitement: 45,
+  };
+
+  const autoTour = {
+    active: false,
+    queue: [],
+    queueIdx: 0,
+    curve: null,
+    curveLength: 1,
+    distance: 0,
+    speedKmh: 20,
+    tmpPos: new THREE.Vector3(),
+    tmpAhead: new THREE.Vector3(),
+  };
+
+  function updateAutoTourButtons() {
+    const label = autoTour.active ? '⏹ Stop' : '▶ Suivre';
+    if (btnAutoTour) {
+      btnAutoTour.textContent = label;
+      btnAutoTour.classList.toggle('playing', autoTour.active);
+    }
+    if (btnQuickTour) {
+      btnQuickTour.textContent = label;
+      btnQuickTour.classList.toggle('playing', autoTour.active);
+    }
+  }
+
+  function loadAutoTourSegment(idx) {
+    const traj = autoTour.queue[idx];
+    if (!traj) return false;
+    autoTour.queueIdx = idx;
+    const yEye = Data.TRACK.riderEyeHeight;
+    const pts = traj.points.map(([s, x]) => Env.toWorld(s, x, yEye));
+    autoTour.curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal', 0.45);
+    autoTour.curveLength = Math.max(0.5, autoTour.curve.getLength());
+    autoTour.distance = 0;
+    autoTour.speedKmh = AUTO_TOUR_SPEEDS_KMH[traj.id] || 20;
+
+    // Positionne immédiatement au départ du tracé en orientant le regard vers l'avant
+    const startPt = autoTour.curve.getPointAt(0);
+    const lookPt = autoTour.curve.getPointAt(Math.min(1, 4.5 / autoTour.curveLength));
+    camera.position.copy(startPt);
+    controller.state.yaw = Math.atan2(-(lookPt.x - startPt.x), -(lookPt.z - startPt.z));
+    controller.state.pitch = -0.10;
+    controller.state.velocity.set(0, 0, 0);
+    camera.rotation.set(controller.state.pitch, controller.state.yaw, 0, 'YXZ');
+
+    showToast(`Visite guidée : ${traj.name} (${autoTour.speedKmh} km/h)`);
+    return true;
+  }
+
+  function startAutoTour() {
+    const selected = currentLayout.trajectories.find((t) => t.id === currentTrajectoryFilter);
+    autoTour.queue = selected ? [selected] : currentLayout.trajectories.slice();
+    if (autoTour.queue.length === 0) return;
+
+    if (controller.state.mode !== 'rider') {
+      controller.state.mode = 'rider';
+      btnModeFreecam.classList.remove('active');
+      btnModeRider.classList.add('active');
+      syncTouchModeUI('rider');
+    }
+
+    autoTour.active = true;
+    updateAutoTourButtons();
+    if (isCompactViewport()) setDrawerOpen(false);
+    loadAutoTourSegment(0);
+  }
+
+  function stopAutoTour(message) {
+    if (!autoTour.active) return;
+    autoTour.active = false;
+    autoTour.curve = null;
+    controller.state.velocity.set(0, 0, 0);
+    controller.state.currentSpeedKmh = 0;
+    updateAutoTourButtons();
+    if (message) showToast(message);
+  }
+
+  function toggleAutoTour() {
+    if (autoTour.active) {
+      stopAutoTour('Visite guidée arrêtée');
+    } else {
+      startAutoTour();
+    }
+  }
+
+  function updateAutoTour(dt) {
+    if (!autoTour.active || !autoTour.curve) return;
+
+    const speedMs = autoTour.speedKmh / 3.6;
+    autoTour.distance += speedMs * dt;
+
+    if (autoTour.distance >= autoTour.curveLength) {
+      if (autoTour.queueIdx + 1 < autoTour.queue.length) {
+        loadAutoTourSegment(autoTour.queueIdx + 1);
+      } else {
+        stopAutoTour('Visite guidée terminée');
+      }
+      return;
+    }
+
+    const u = Math.max(0, Math.min(1, autoTour.distance / autoTour.curveLength));
+    const lookDist = Math.min(autoTour.curveLength, autoTour.distance + Math.max(2.6, speedMs * 0.65));
+    const uAhead = Math.max(0, Math.min(1, lookDist / autoTour.curveLength));
+
+    autoTour.curve.getPointAt(u, autoTour.tmpPos);
+    autoTour.curve.getPointAt(uAhead, autoTour.tmpAhead);
+
+    camera.position.copy(autoTour.tmpPos);
+
+    const dx = autoTour.tmpAhead.x - autoTour.tmpPos.x;
+    const dz = autoTour.tmpAhead.z - autoTour.tmpPos.z;
+    if (dx * dx + dz * dz > 1e-5) {
+      const targetYaw = Math.atan2(-dx, -dz);
+      const diff = ((targetYaw - controller.state.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+      controller.state.yaw += diff * (1 - Math.exp(-6.5 * dt));
+    }
+    controller.state.pitch += (-0.10 - controller.state.pitch) * (1 - Math.exp(-5 * dt));
+    camera.rotation.set(controller.state.pitch, controller.state.yaw, 0, 'YXZ');
+    controller.state.currentSpeedKmh += (autoTour.speedKmh - controller.state.currentSpeedKmh) * Math.min(1, dt * 8);
+  }
+
+  // --- QUALITÉ GRAPHIQUE (AUTO / ÉCO MOBILE / HAUTE) ---
+  function setQualityMode(mode, notify = false) {
+    currentQualityMode = mode === 'eco' || mode === 'high' ? mode : 'auto';
+    const isEco = currentQualityMode === 'eco' || (currentQualityMode === 'auto' && isMobileDevice);
+
+    const maxDpr = isEco ? 1.35 : 2;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
+    sceneMgr.setQuality(isEco);
+
+    qualityButtons.forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.quality === currentQualityMode);
+    });
+    if (lblQualityInfo) {
+      lblQualityInfo.textContent =
+        currentQualityMode === 'auto'
+          ? isEco
+            ? '(Auto — Éco mobile)'
+            : '(Auto — Haute)'
+          : isEco
+            ? '(Éco)'
+            : '(Haute)';
+    }
+    if (notify) {
+      showToast(isEco ? 'Qualité Éco activée (optimisée mobile)' : 'Qualité Haute activée');
+    }
+  }
+
   // --- MINIMAP TACTIQUE INTERACTIVE ---
   const minimap = Minimap.createMinimap(minimapCanvas, (s, x) => {
+    stopAutoTour();
     const keepY = controller.state.mode === 'rider'
       ? Data.TRACK.riderEyeHeight
       : Math.min(camera.position.y, 12);
@@ -221,6 +450,7 @@
   function jumpToPreset(idx) {
     const p = currentLayout.presets[idx];
     if (!p) return;
+    stopAutoTour();
     currentPresetIdx = idx;
     if (p.id === 'aerienne' && controller.state.mode === 'rider') {
       controller.setMode('freecam');
@@ -228,11 +458,13 @@
     const pos = Env.toWorld(p.pos.s, p.pos.x, p.pos.y);
     const look = Env.toWorld(p.lookAt.s, p.lookAt.x, p.lookAt.y);
     controller.setPose(pos, look);
+    if (isCompactViewport()) setDrawerOpen(false);
     showToast(`Vue : ${p.label} (Parcours ${currentParcours})`);
   }
 
   function setParcours(num, mirrorCamera = true) {
     const changed = num !== currentParcours;
+    if (changed) stopAutoTour();
     currentParcours = num === 2 ? 2 : 1;
     currentLayout = Data.getParcoursLayout(currentParcours);
 
@@ -278,6 +510,9 @@
     sceneMgr.setTrajectoryFilter(val);
     minimap.setTrajectoryFilter(val);
     updateTrajectoryDescription();
+    if (autoTour.active) {
+      startAutoTour();
+    }
   }
 
   function setSurface(cond, notify = true) {
@@ -329,6 +564,25 @@
 
   btnModeFreecam.addEventListener('click', () => controller.setMode('freecam'));
   btnModeRider.addEventListener('click', () => controller.setMode('rider'));
+  if (btnTouchMode) {
+    btnTouchMode.addEventListener('click', () => {
+      controller.setMode(controller.state.mode === 'freecam' ? 'rider' : 'freecam');
+    });
+  }
+
+  btnOpenDrawer.addEventListener('click', () => setDrawerOpen(true));
+  btnCloseDrawer.addEventListener('click', () => setDrawerOpen(false));
+  drawerBackdrop.addEventListener('click', () => setDrawerOpen(false));
+  btnToggleMinimap.addEventListener('click', () => {
+    setMinimapMobileOpen(!minimapCard.classList.contains('mobile-open'));
+  });
+
+  if (btnAutoTour) btnAutoTour.addEventListener('click', toggleAutoTour);
+  if (btnQuickTour) btnQuickTour.addEventListener('click', toggleAutoTour);
+
+  qualityButtons.forEach((btn) => {
+    btn.addEventListener('click', () => setQualityMode(btn.dataset.quality, true));
+  });
 
   btnSurfSec.addEventListener('click', () => setSurface('sec', true));
   btnSurfHumide.addEventListener('click', () => setSurface('humide', true));
@@ -373,15 +627,26 @@
     controller.state.invertY = e.target.checked;
   });
 
-  window.addEventListener('resize', () => {
+  function handleResize() {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight);
+    if (!isCompactViewport()) {
+      setDrawerOpen(false);
+    }
+  }
+
+  window.addEventListener('resize', handleResize);
+  window.addEventListener('orientationchange', () => {
+    handleResize();
+    setTimeout(handleResize, 150);
   });
 
   function updateHudReadout() {
     if (hudHidden) return;
-    minimap.render(camera.position, controller.state.yaw);
+    if (minimapCard.offsetParent !== null) {
+      minimap.render(camera.position, controller.state.yaw);
+    }
 
     const spd = Math.round(controller.state.currentSpeedKmh);
     teleSpeed.innerHTML = `${spd} <small>km/h</small>`;
@@ -397,13 +662,17 @@
     teleZone.textContent = Data.getZoneName(s, x);
   }
 
-  // --- DÉMARRAGE INITIAL (supporte ?parcours=2&preset=5&traj=all&surface=humide&weather=hiver) ---
+  // --- DÉMARRAGE INITIAL (supporte ?parcours=2&preset=5&traj=all&surface=humide&weather=hiver&touch=1&quality=eco) ---
   const params = new URLSearchParams(window.location.search);
   const initParcours = params.get('parcours') === '2' ? 2 : 1;
   const initPreset = Math.max(0, Math.min(6, parseInt(params.get('preset') || '0', 10) || 0));
   const initTraj = params.get('traj');
   const initSurf = params.get('surface');
   const initWeather = params.get('weather');
+  const initQuality = params.get('quality');
+  if (params.get('touch') === '1') {
+    document.body.classList.add('touch-ui');
+  }
 
   setParcours(initParcours, false);
   if (initTraj && TRAJ_CYCLE.includes(initTraj)) {
@@ -417,8 +686,19 @@
   if (initSurf === 'humide' || initSurf === 'sec') {
     setSurface(initSurf, false);
   }
+  setQualityMode(initQuality || 'auto', false);
+  syncTouchModeUI(controller.state.mode);
   controller.setSpeedKmh(25);
   jumpToPreset(initPreset);
+  if (params.get('tour') === '1') {
+    startAutoTour();
+  }
+  if (params.get('drawer') === '1' && isCompactViewport()) {
+    setDrawerOpen(true);
+  }
+  if (params.get('minimap') === '1' && isCompactViewport()) {
+    setMinimapMobileOpen(true);
+  }
   // Masque le toast initial au chargement pour garder la vue propre
   toastEl.classList.add('hidden');
   updateHudReadout();
@@ -429,10 +709,15 @@
 
   function animate(now) {
     requestAnimationFrame(animate);
-    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    const dt = Math.max(0, Math.min(0.05, (now - lastTime) / 1000));
     lastTime = now;
 
-    controller.update(dt);
+    if (autoTour.active) {
+      controller.update(dt);
+      updateAutoTour(dt);
+    } else {
+      controller.update(dt);
+    }
     sceneMgr.update(dt, camera.position);
     renderer.render(scene, camera);
 

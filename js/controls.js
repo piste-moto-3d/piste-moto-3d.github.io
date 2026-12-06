@@ -166,37 +166,153 @@ window.PlateauControls = (function () {
       if (callbacks.onPointerLockChange) callbacks.onPointerLockChange(state.pointerLocked);
     }
 
-    // --- SUPPORT TACTILE BASIQUE (si utilisé sur tablette) ---
-    let touchId = null;
+    // --- SUPPORT TACTILE MULTI-TOUCH (Mobile & Tablette) ---
+    let lookTouchId = null;
     let touchX = 0;
     let touchY = 0;
+    let joyTouchId = null;
+    let joyOriginX = 0;
+    let joyOriginY = 0;
+    let joyMoveX = 0;
+    let joyMoveY = 0;
+    let touchUpHold = 0;
+    let touchDownHold = 0;
+
     function onTouchStart(e) {
-      if (e.touches.length === 1) {
-        touchId = e.touches[0].identifier;
-        touchX = e.touches[0].clientX;
-        touchY = e.touches[0].clientY;
+      if (lookTouchId !== null) return;
+      for (let i = 0; i < e.changedTouches.length; i++) {
+        const t = e.changedTouches[i];
+        if (t.identifier === joyTouchId) continue;
+        lookTouchId = t.identifier;
+        touchX = t.clientX;
+        touchY = t.clientY;
+        break;
       }
     }
+
     function onTouchMove(e) {
-      if (touchId === null) return;
+      if (lookTouchId === null) return;
       for (let i = 0; i < e.touches.length; i++) {
         const t = e.touches[i];
-        if (t.identifier === touchId) {
+        if (t.identifier === lookTouchId) {
+          e.preventDefault();
           const dx = t.clientX - touchX;
           const dy = t.clientY - touchY;
           touchX = t.clientX;
           touchY = t.clientY;
           const ySign = state.invertY ? 1 : -1;
-          state.yaw -= dx * state.mouseSensitivity * 1.4;
-          state.pitch += dy * state.mouseSensitivity * 1.4 * ySign;
+          state.yaw -= dx * state.mouseSensitivity * 1.55;
+          state.pitch += dy * state.mouseSensitivity * 1.45 * ySign;
           const limit = state.mode === 'rider' ? 0.65 : Math.PI * 0.48;
           state.pitch = Math.max(-limit, Math.min(limit, state.pitch));
           applyEuler();
+          break;
         }
       }
     }
-    function onTouchEnd() {
-      touchId = null;
+
+    function onTouchEnd(e) {
+      if (lookTouchId === null) return;
+      for (let i = 0; i < e.changedTouches.length; i++) {
+        if (e.changedTouches[i].identifier === lookTouchId) {
+          lookTouchId = null;
+          break;
+        }
+      }
+    }
+
+    function attachTouchUI({ joystickEl, knobEl, btnUp, btnDown }) {
+      if (joystickEl && knobEl) {
+        const maxRadius = () => Math.max(28, joystickEl.clientWidth * 0.34);
+
+        const updateKnob = (clientX, clientY) => {
+          const maxR = maxRadius();
+          let dx = clientX - joyOriginX;
+          let dy = clientY - joyOriginY;
+          const dist = Math.hypot(dx, dy);
+          if (dist > maxR) {
+            dx = (dx / dist) * maxR;
+            dy = (dy / dist) * maxR;
+          }
+          knobEl.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px)`;
+          joyMoveX = applyDeadzone(dx / maxR, 0.12);
+          joyMoveY = applyDeadzone(-dy / maxR, 0.12);
+        };
+
+        const resetJoy = () => {
+          joyTouchId = null;
+          joyMoveX = 0;
+          joyMoveY = 0;
+          knobEl.style.transform = 'translate(0px, 0px)';
+          joystickEl.classList.remove('active');
+        };
+
+        joystickEl.addEventListener('touchstart', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          if (joyTouchId !== null) return;
+          const t = e.changedTouches[0];
+          if (!t) return;
+          joyTouchId = t.identifier;
+          const rect = joystickEl.getBoundingClientRect();
+          joyOriginX = rect.left + rect.width * 0.5;
+          joyOriginY = rect.top + rect.height * 0.5;
+          joystickEl.classList.add('active');
+          updateKnob(t.clientX, t.clientY);
+        }, { passive: false });
+
+        joystickEl.addEventListener('touchmove', (e) => {
+          if (joyTouchId === null) return;
+          for (let i = 0; i < e.touches.length; i++) {
+            const t = e.touches[i];
+            if (t.identifier === joyTouchId) {
+              e.preventDefault();
+              e.stopPropagation();
+              updateKnob(t.clientX, t.clientY);
+              break;
+            }
+          }
+        }, { passive: false });
+
+        const endJoy = (e) => {
+          if (joyTouchId === null) return;
+          for (let i = 0; i < e.changedTouches.length; i++) {
+            if (e.changedTouches[i].identifier === joyTouchId) {
+              e.preventDefault();
+              resetJoy();
+              break;
+            }
+          }
+        };
+        joystickEl.addEventListener('touchend', endJoy, { passive: false });
+        joystickEl.addEventListener('touchcancel', endJoy, { passive: false });
+      }
+
+      const bindHoldBtn = (el, onChange) => {
+        if (!el) return;
+        const start = (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          el.classList.add('active');
+          onChange(1);
+        };
+        const stop = (e) => {
+          if (e) e.preventDefault();
+          el.classList.remove('active');
+          onChange(0);
+        };
+        el.addEventListener('touchstart', start, { passive: false });
+        el.addEventListener('touchend', stop, { passive: false });
+        el.addEventListener('touchcancel', stop, { passive: false });
+        el.addEventListener('mousedown', start);
+        window.addEventListener('mouseup', () => {
+          el.classList.remove('active');
+          onChange(0);
+        });
+      };
+
+      bindHoldBtn(btnUp, (v) => { touchUpHold = v; });
+      bindHoldBtn(btnDown, (v) => { touchDownHold = v; });
     }
 
     // --- ÉVÉNEMENTS MANETTE (HTML5 Gamepad API) ---
@@ -249,8 +365,9 @@ window.PlateauControls = (function () {
     domElement.addEventListener('contextmenu', (e) => e.preventDefault());
     document.addEventListener('pointerlockchange', onPointerLockChange);
     domElement.addEventListener('touchstart', onTouchStart, { passive: true });
-    domElement.addEventListener('touchmove', onTouchMove, { passive: true });
+    domElement.addEventListener('touchmove', onTouchMove, { passive: false });
     domElement.addEventListener('touchend', onTouchEnd, { passive: true });
+    domElement.addEventListener('touchcancel', onTouchEnd, { passive: true });
     window.addEventListener('gamepadconnected', onGamepadConnected);
     window.addEventListener('gamepaddisconnected', onGamepadDisconnected);
 
@@ -281,6 +398,13 @@ window.PlateauControls = (function () {
 
       if (keys['ShiftLeft'] || keys['ShiftRight']) speedMultiplier *= 2.0;
       if (keys['AltLeft']) speedMultiplier *= 0.35;
+
+      // 1b. Joystick & boutons tactiles mobiles
+      inputRight += joyMoveX;
+      inputForward += joyMoveY;
+      if (state.mode === 'freecam') {
+        inputUp += touchUpHold - touchDownHold;
+      }
 
       // 2. Manette (polling temps réel)
       const gp = readActiveGamepad();
@@ -350,6 +474,11 @@ window.PlateauControls = (function () {
         if (callbacks.onGamepadChange) callbacks.onGamepadChange(false, '');
       }
 
+      // Signale une reprise en main manuelle (coupe la visite guidée si active)
+      if ((Math.abs(inputForward) > 0.05 || Math.abs(inputRight) > 0.05 || Math.abs(inputUp) > 0.05) && callbacks.onManualMove) {
+        callbacks.onManualMove();
+      }
+
       // 3. Calcul directionnel & intégration fluide
       if (state.mode === 'rider') {
         forward.set(-Math.sin(state.yaw), 0, -Math.cos(state.yaw)).normalize();
@@ -402,6 +531,7 @@ window.PlateauControls = (function () {
       setSpeedKmh,
       cycleSpeedPreset,
       togglePointerLock,
+      attachTouchUI,
       update,
     };
   }
