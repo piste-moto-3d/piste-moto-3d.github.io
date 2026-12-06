@@ -2,7 +2,7 @@
   "name": "Plateau Moto 3D — Entraînement Réglementaire",
   "short_name": "Plateau Moto 3D",
   "description": "Simulateur 3D gratuit et open source du plateau moto français (Arrêté 2020, Parcours 1 & 2).",
-  "start_url": "./index.html",
+  "start_url": "./app.html",
   "display": "standalone",
   "orientation": "any",
   "background_color": "#0f172a",

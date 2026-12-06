@@ -2,345 +2,421 @@
 <html lang="fr">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#0f172a" />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="description" content="Simulateur 3D gratuit et open source du plateau moto français (Arrêté 2020, Parcours 1 &amp; 2) avec arbres réalistes, météos dynamiques, tactile mobile, clavier/souris et manette." />
-  <title>Plateau Moto 3D — Entraînement Réglementaire (Parcours 1 & 2)</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#080d1a" />
+  <meta name="description" content="Révisez le plateau moto français (Arrêté 2020, Parcours 1 &amp; 2) en 3D gratuitement et directement dans votre navigateur : 130 m × 6 m, visite guidée, 5 météos dont hiver sombre, PC, mobile et manette." />
+
+  <!-- Open Graph (WhatsApp, Discord, Facebook, LinkedIn, Reddit) -->
+  <meta property="og:type" content="website" />
+  <meta property="og:locale" content="fr_FR" />
+  <meta property="og:site_name" content="Plateau Moto 3D" />
+  <meta property="og:title" content="Plateau Moto 3D — Simulateur gratuit du plateau moto (Parcours 1 &amp; 2)" />
+  <meta property="og:description" content="Visualisez et révisez les 5 ateliers du plateau moto 2020 en 3D dans votre navigateur : 100 % gratuit, open source, sans compte, sur PC, mobile et manette." />
+  <meta property="og:url" content="https://zelldonn.github.io/plateau-moto-3d/" />
+  <meta property="og:image" content="https://zelldonn.github.io/plateau-moto-3d/assets/preview.jpeg" />
+  <meta property="og:image:type" content="image/jpeg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Aperçu 3D du Plateau Moto réglementaire en temps clair et en hiver sombre" />
+
+  <!-- Twitter / X Card -->
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Plateau Moto 3D — Simulateur gratuit (Parcours 1 &amp; 2)" />
+  <meta name="twitter:description" content="Révisez le plateau moto 2020 en 3D directement dans votre navigateur (PC, mobile, manette). 100 % gratuit et open source." />
+  <meta name="twitter:image" content="https://zelldonn.github.io/plateau-moto-3d/assets/preview.jpeg" />
+
+  <title>Plateau Moto 3D — Simulateur Gratuit &amp; Open Source (Parcours 1 &amp; 2)</title>
   <link rel="icon" href="icon.svg" type="image/svg+xml" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="landing.css" />
+
+  <!-- Redirection transparente si un lien profond (?parcours=2&weather=hiver...) pointe vers index.html -->
+  <script>
+    (function () {
+      var q = window.location.search;
+      if (q && /[?&](parcours|preset|traj|surface|weather|tour|touch|quality|hud)=/.test(q)) {
+        window.location.replace('app.html' + q);
+      }
+    })();
+  </script>
 </head>
 <body>
-  <!-- Conteneur WebGL Three.js -->
-  <div id="viewport"></div>
+  <!-- Navigation -->
+  <header class="site-header">
+    <div class="container nav-inner">
+      <a href="#top" class="brand">
+        <img src="icon.svg" alt="Icône Plateau Moto 3D" />
+        <span>PLATEAU MOTO 3D</span>
+        <span class="brand-tag">Open Source</span>
+      </a>
 
-  <!-- Réticule discret en mode Pointer Lock (FPS) -->
-  <div id="crosshair" class="crosshair hidden" aria-hidden="true"></div>
+      <nav class="nav-links" aria-label="Navigation principale">
+        <a href="#ateliers">Les 5 ateliers</a>
+        <a href="#fonctionnalites">Fonctionnalités</a>
+        <a href="#faq">Questions</a>
+        <a href="https://github.com/Zelldonn/plateau-moto-3d/issues" target="_blank" rel="noopener noreferrer">Feedback</a>
+      </nav>
 
-  <!-- Bouton flottant pour réafficher l'interface quand masquée (touche H) -->
-  <button id="btnShowHud" class="floating-restore hidden" title="Afficher l'interface (H)">
-    Afficher l'interface <kbd>H</kbd>
-  </button>
-
-  <!-- Notification toast -->
-  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
-
-  <!-- Interface HUD complète -->
-  <div id="hud" class="hud">
-    <!-- Voile de fermeture du tiroir réglages sur mobile -->
-    <div id="drawerBackdrop" class="drawer-backdrop hidden" aria-hidden="true"></div>
-
-    <!-- Bouton mobile d'ouverture du tiroir réglages -->
-    <button id="btnOpenDrawer" class="tool-btn mobile-menu-btn" aria-label="Ouvrir les réglages" aria-expanded="false">
-      <span class="menu-icon" aria-hidden="true">☰</span>
-      <span>Réglages</span>
-    </button>
-
-    <!-- Panneau gauche : Contrôles du plateau (tiroir sur mobile) -->
-    <aside id="panelLeft" class="panel panel-left">
-      <div class="brand-header">
-        <div>
-          <h1>PLATEAU MOTO 3D</h1>
-          <p class="subtitle">Arrêté 2020 • Piste 130 m × 6 m</p>
-        </div>
-        <div class="brand-header-actions">
-          <span class="spec-pill" title="19 cônes orange + 5 cônes bleus + 4 piquets (1,20 m)">
-            24 cônes • 4 piquets
-          </span>
-          <button id="btnCloseDrawer" class="drawer-close-btn" aria-label="Fermer les réglages">&times;</button>
-        </div>
-      </div>
-
-      <!-- Sélecteur Parcours 1 / Parcours 2 -->
-      <div class="section">
-        <div class="section-label">
-          <span>Sens du parcours (symétrie)</span>
-          <kbd>P</kbd>
-        </div>
-        <div class="segmented" role="group" aria-label="Choix du parcours">
-          <button id="btnParcours1" class="seg-btn active" data-parcours="1">Parcours 1</button>
-          <button id="btnParcours2" class="seg-btn" data-parcours="2">Parcours 2</button>
-        </div>
-      </div>
-
-      <!-- Mode caméra & État de piste -->
-      <div class="section two-col">
-        <div>
-          <div class="section-label">
-            <span>Caméra</span>
-            <kbd>C</kbd>
-          </div>
-          <div class="segmented segmented-sm">
-            <button id="btnModeFreecam" class="seg-btn active" data-mode="freecam">Freecam</button>
-            <button id="btnModeRider" class="seg-btn" data-mode="rider">Motard</button>
-          </div>
-        </div>
-        <div>
-          <div class="section-label">
-            <span>Adhérence</span>
-          </div>
-          <div class="segmented segmented-sm">
-            <button id="btnSurfSec" class="seg-btn active" data-surface="sec">Sec (C5)</button>
-            <button id="btnSurfHumide" class="seg-btn" data-surface="humide">Humide (C4)</button>
-          </div>
-        </div>
-      </div>
-
-      <!-- Météo & Ambiance -->
-      <div class="section">
-        <div class="section-label">
-          <span>Météo &amp; Ambiance</span>
-          <kbd>L</kbd>
-        </div>
-        <div class="weather-grid" role="group" aria-label="Choix de la météo">
-          <button class="weather-btn active" data-weather="soleil" title="Beau temps lumineux">Soleil</button>
-          <button class="weather-btn" data-weather="couvert" title="Ciel gris couvert">Couvert</button>
-          <button class="weather-btn" data-weather="pluie" title="Pluie &amp; sol mouillé">Pluie</button>
-          <button class="weather-btn" data-weather="hiver" title="Hiver sombre, neige &amp; arbres dénudés">Hiver</button>
-          <button class="weather-btn" data-weather="crepuscule" title="Fin de journée &amp; projecteurs">Soir</button>
-        </div>
-      </div>
-
-      <!-- Tracés pédagogiques -->
-      <div class="section">
-        <div class="section-label">
-          <span>Tracés au sol</span>
-          <kbd>T</kbd>
-        </div>
-        <div class="traj-control-row">
-          <select id="selectTrajectory" class="select-input">
-            <option value="all">Tous les tracés (parcours complet)</option>
-            <option value="none">Masqués — Mode Examen pur</option>
-            <option value="poussette">1. Sans moteur (Poussette)</option>
-            <option value="lent1">2. Lent solo (Chrono ≥ 16 s + Point 4)</option>
-            <option value="freinage">3. Demi-tour &amp; Freinage (≥ 50 km/h)</option>
-            <option value="passager">4. Lent avec passager</option>
-            <option value="slalom_evitement">5. Slalom (40 km/h) &amp; Évitement (50 km/h)</option>
-          </select>
-          <button id="btnAutoTour" class="tour-btn" title="Visite guidée : suivre automatiquement le tracé (G)">
-            ▶ Suivre
-          </button>
-        </div>
-        <div id="trajectoryInfo" class="traj-info hidden"></div>
-      </div>
-
-      <!-- Options d'affichage -->
-      <div class="section">
-        <div class="section-label"><span>Repères visuels</span></div>
-        <div class="toggles-list">
-          <label class="toggle-row">
-            <input type="checkbox" id="chkZones" checked />
-            <span>Zones neutralisées &amp; Radars (C6 / C7)</span>
-          </label>
-          <label class="toggle-row">
-            <input type="checkbox" id="chkMarkers" checked />
-            <span>Marquages C4–C7, mètres &amp; panneaux</span>
-          </label>
-        </div>
-      </div>
-
-      <!-- Vitesse caméra -->
-      <div class="section">
-        <div class="section-label">
-          <span>Vitesse caméra (molette / LB-RB)</span>
-          <strong id="lblSpeedTarget" class="accent-val">25 km/h</strong>
-        </div>
-        <input type="range" id="sliderSpeed" min="3" max="120" value="25" class="range-input" />
-        <div class="chips-row">
-          <button class="chip-btn" data-speed="6" title="Allure lente (6 km/h)">Lent 6</button>
-          <button class="chip-btn" data-speed="18" title="Allure modérée (18 km/h)">18</button>
-          <button class="chip-btn" data-speed="40" title="Vitesse minimale slalom C7">40 km/h</button>
-          <button class="chip-btn" data-speed="50" title="Vitesse minimale freinage / évitement C6">50 km/h</button>
-          <button class="chip-btn" data-speed="90" title="Survol rapide">90</button>
-        </div>
-      </div>
-
-      <!-- Points de vue rapides -->
-      <div class="section">
-        <div class="section-label">
-          <span>Téléportation rapide</span>
-          <kbd>1–7</kbd>
-        </div>
-        <div id="presetsGrid" class="presets-grid"></div>
-      </div>
-    </aside>
-
-    <!-- Colonne droite : Actions rapides & Minimap tactique -->
-    <aside class="panel-right-stack">
-      <div class="toolbar">
-        <button id="btnQuickTour" class="tool-btn mobile-only-btn" title="Suivre automatiquement le tracé">
-          ▶ Suivre
-        </button>
-        <button id="btnToggleMinimap" class="tool-btn mobile-only-btn" title="Afficher ou masquer le plan de piste" aria-expanded="false">
-          Plan
-        </button>
-        <button id="btnGamepadStatus" class="tool-btn gamepad-pill desktop-only-btn" title="Contrôles Clavier &amp; Manette">
-          <span id="gamepadDot" class="status-dot"></span>
-          <span id="gamepadText">Manette : en attente</span>
-        </button>
-        <button id="btnPointerLock" class="tool-btn desktop-only-btn" title="Capturer la souris (double-clic ou F)">
-          Souris FPS <kbd>F</kbd>
-        </button>
-        <button id="btnHelp" class="tool-btn" title="Aide &amp; réglages (M)">
-          <span class="btn-label-full">Aide</span><span class="btn-label-short">?</span> <kbd>M</kbd>
-        </button>
-        <button id="btnHideHud" class="tool-btn icon-only desktop-only-btn" title="Masquer l'interface (H)">
-          H
-        </button>
-      </div>
-
-      <div id="minimapCard" class="panel minimap-card">
-        <div class="minimap-header">
-          <span id="minimapTitle">PLAN — PARCOURS 1</span>
-          <span class="minimap-hint">Toucher / cliquer pour téléporter</span>
-        </div>
-        <canvas id="minimapCanvas" width="150" height="390"></canvas>
-        <div class="minimap-legend">
-          <span><i class="dot dot-orange"></i>19 orange</span>
-          <span><i class="dot dot-blue"></i>5 bleus</span>
-          <span><i class="dot dot-piquet"></i>4 piquets</span>
-        </div>
-      </div>
-    </aside>
-
-    <!-- Contrôles tactiles mobiles (joystick virtuel gauche + altitude/caméra droite) -->
-    <div id="touchControls" class="touch-controls" aria-hidden="true">
-      <div id="mobileJoystick" class="joystick-zone" aria-label="Joystick de déplacement">
-        <div class="joystick-ring">
-          <div id="mobileJoystickKnob" class="joystick-knob"></div>
-        </div>
-      </div>
-
-      <div id="touchRightControls" class="touch-right-controls">
-        <div id="touchAltStack" class="touch-alt-stack">
-          <button id="btnTouchUp" class="touch-circle-btn" type="button" aria-label="Monter">▲</button>
-          <button id="btnTouchDown" class="touch-circle-btn" type="button" aria-label="Descendre">▼</button>
-        </div>
-        <button id="btnTouchMode" class="touch-pill-btn" type="button" title="Basculer Freecam / Vue Motard">
-          Freecam
-        </button>
+      <div class="nav-actions">
+        <a href="https://github.com/Zelldonn/plateau-moto-3d" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm nav-github-btn">
+          GitHub
+        </a>
+        <a href="app.html" class="btn btn-primary btn-sm">
+          Lancer en 3D →
+        </a>
       </div>
     </div>
+  </header>
 
-    <!-- Barre inférieure : Télémétrie temps réel -->
-    <footer class="telemetry-bar">
-      <div class="tele-item tele-speed">
-        <span class="tele-label">VITESSE</span>
-        <span id="teleSpeed" class="tele-value">0 <small>km/h</small></span>
-      </div>
-      <div class="tele-divider"></div>
-      <div class="tele-item">
-        <span class="tele-label">DISTANCE PISTE</span>
-        <span id="teleDist" class="tele-value">0,0 <small>/ 130 m</small></span>
-      </div>
-      <div class="tele-divider tele-coords-divider"></div>
-      <div class="tele-item tele-coords-item">
-        <span class="tele-label">LATÉRAL / ALT.</span>
-        <span id="teleCoords" class="tele-value">0,00 m • 1,55 m</span>
-      </div>
-      <div class="tele-divider tele-zone-divider"></div>
-      <div class="tele-item tele-zone">
-        <span class="tele-label">ZONE ACTUELLE</span>
-        <span id="teleZone" class="tele-value">Départ / Poussette</span>
-      </div>
-    </footer>
-  </div>
-
-  <!-- Fenêtre Modale Aide, Contrôles Clavier/Manette & Réglages -->
-  <div id="helpModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
-    <div class="modal-card">
-      <div class="modal-header">
-        <h2 id="helpTitle">Contrôles &amp; Réglages</h2>
-        <button id="btnCloseHelp" class="close-btn" aria-label="Fermer">&times;</button>
-      </div>
-
-      <div class="modal-grid">
-        <div class="help-col">
-          <h3>Clavier &amp; Souris (AZERTY / QWERTY)</h3>
-          <ul class="key-list">
-            <li><kbd>Z Q S D</kbd> / <kbd>W A S D</kbd> / <kbd>Flèches</kbd> <span>Se déplacer</span></li>
-            <li><kbd>Cliquer-Glisser</kbd> ou <kbd>Double-clic / F</kbd> <span>Regarder autour</span></li>
-            <li><kbd>Espace</kbd> / <kbd>Ctrl</kbd> ou <kbd>X</kbd> <span>Monter / Descendre (Freecam)</span></li>
-            <li><kbd>Shift</kbd> / <kbd>Alt</kbd> <span>Accélérer (×2) / Précision (×0,35)</span></li>
-            <li><kbd>Molette</kbd> <span>Régler la vitesse (km/h)</span></li>
-            <li><kbd>P</kbd> <span>Basculer Parcours 1 ↔ Parcours 2</span></li>
-            <li><kbd>C</kbd> <span>Freecam 3D ↔ Vue Motard (1,55 m)</span></li>
-            <li><kbd>T</kbd> <span>Changer l'affichage des tracés</span></li>
-            <li><kbd>G</kbd> <span>Lancer / arrêter le suivi auto du tracé</span></li>
-            <li><kbd>L</kbd> <span>Changer la météo (Soleil / Pluie / Hiver…)</span></li>
-            <li><kbd>1</kbd> à <kbd>7</kbd> <span>Téléportation rapide sur un atelier</span></li>
-            <li><kbd>R</kbd> / <kbd>H</kbd> <span>Retour départ / Masquer l'interface</span></li>
-          </ul>
-        </div>
-
-        <div class="help-col">
-          <h3>Manette (Xbox / PlayStation / USB)</h3>
-          <p id="modalGamepadInfo" class="gamepad-status-note">
-            Branchez ou allumez votre manette puis appuyez sur un bouton pour l'activer.
+  <main id="top">
+    <!-- Hero -->
+    <section class="hero">
+      <div class="container hero-grid">
+        <div>
+          <div class="hero-pill">
+            <span class="hero-pill-dot" aria-hidden="true"></span>
+            100 % Gratuit • Sans inscription • Arrêté du 18 février 2020
+          </div>
+          <h1>
+            Mémorisez le <span class="accent">plateau moto en 3D</span>, directement dans votre navigateur.
+          </h1>
+          <p class="hero-lead">
+            Explorez la piste officielle de <strong>130 m × 6 m</strong> (Parcours 1 &amp; 2), visualisez les 5 ateliers à hauteur de regard motard, basculez entre sol sec (C5) et humide (C4) et entraînez-vous sous <strong>5 météos réalistes</strong> — sur PC, smartphone ou manette.
           </p>
-          <ul class="key-list">
-            <li><kbd>Stick Gauche</kbd> <span>Avancer / Reculer / Latéral</span></li>
-            <li><kbd>Stick Droit</kbd> <span>Orientation du regard</span></li>
-            <li><kbd>RT (R2)</kbd> / <kbd>LT (L2)</kbd> <span>Monter / Descendre (ou Accélérer / Ralentir en Vue Motard)</span></li>
-            <li><kbd>LB (L1)</kbd> / <kbd>RB (R1)</kbd> <span>Palier de vitesse (6 → 18 → 40 → 50 → 90 km/h)</span></li>
-            <li><kbd>Y / △</kbd> <span>Freecam 3D ↔ Vue Motard</span></li>
-            <li><kbd>X / □</kbd> <span>Changer les tracés au sol</span></li>
-            <li><kbd>B / ○</kbd> <span>Retour au départ</span></li>
-            <li><kbd>Start / Select</kbd> <span>Basculer Parcours 1 ↔ 2</span></li>
-            <li><kbd>Croix ← / →</kbd> <span>Atelier précédent / suivant</span></li>
-            <li><kbd>Croix ↑ / ↓</kbd> <span>Changer la météo</span></li>
-          </ul>
-        </div>
-      </div>
 
-      <div class="modal-settings">
-        <h3>Réglages caméra, tactile &amp; performances</h3>
-        <div class="settings-row">
-          <label class="setting-ctrl">
-            <span>Sensibilité manette : <strong id="lblGpSens">2.3</strong></span>
-            <input type="range" id="sliderGpSens" min="0.8" max="5.0" step="0.1" value="2.3" class="range-input" />
-          </label>
-          <label class="setting-ctrl">
-            <span>Sensibilité souris / tactile : <strong id="lblMouseSens">1.0</strong></span>
-            <input type="range" id="sliderMouseSens" min="0.3" max="2.5" step="0.1" value="1.0" class="range-input" />
-          </label>
-          <label class="toggle-row">
-            <input type="checkbox" id="chkInvertY" />
-            <span>Inverser l'axe vertical (Y)</span>
-          </label>
-        </div>
-        <div class="settings-quality-row">
-          <span class="quality-label">Qualité graphique <small id="lblQualityInfo">(Auto)</small></span>
-          <div class="segmented segmented-3" role="group" aria-label="Qualité graphique">
-            <button class="seg-btn quality-btn active" data-quality="auto">Auto</button>
-            <button class="seg-btn quality-btn" data-quality="eco">Éco (Mobile)</button>
-            <button class="seg-btn quality-btn" data-quality="high">Haute</button>
+          <div class="hero-cta-row">
+            <a href="app.html" class="btn btn-primary btn-lg">
+              Lancer le simulateur 3D →
+            </a>
+            <a href="app.html?tour=1" class="btn btn-secondary btn-lg">
+              ▶ Visite guidée auto
+            </a>
+          </div>
+
+          <div class="hero-quick-links">
+            <span>Accès direct :</span>
+            <a href="app.html?parcours=2">Parcours 2 (symétrique)</a>
+            <span>•</span>
+            <a href="app.html?weather=hiver">Ambiance Hiver sombre</a>
+            <span>•</span>
+            <a href="app.html?traj=none">Mode Examen pur</a>
           </div>
         </div>
-        <p class="touch-help-note">
-          <strong>Sur mobile / tablette :</strong> utilisez le joystick gauche pour vous déplacer, glissez sur la piste pour orienter la caméra, ou appuyez sur <strong>▶ Suivre</strong> pour parcourir automatiquement les ateliers à hauteur motard.
-        </p>
-      </div>
 
-      <div class="modal-footer">
-        <span class="reg-note">
-          Implantation conforme à l'Arrêté du 18 février 2020 (piste 130 m × 6 m, lignes C4 à 21,20 m, C5 à 25,10 m, C6 à 40,85 m, C7 à 81,60 m, Point 4 à 66,10 m, demi-tour à 124,10 m).
-        </span>
-        <button id="btnCloseHelpOk" class="primary-btn">C'est parti</button>
+        <!-- Aperçu interactif des rendus réels -->
+        <div class="showcase-card">
+          <div class="showcase-tabs">
+            <div class="tabs-group" role="tablist" aria-label="Aperçus du simulateur">
+              <button class="tab-btn active" type="button" data-shot="soleil" role="tab" aria-selected="true">Soleil</button>
+              <button class="tab-btn" type="button" data-shot="hiver" role="tab" aria-selected="false">Hiver sombre</button>
+              <button class="tab-btn" type="button" data-shot="mobile" role="tab" aria-selected="false">Mobile tactile</button>
+            </div>
+            <a id="showcaseDirectLink" href="app.html" class="showcase-open-link">Tester cette vue →</a>
+          </div>
+
+          <a id="showcaseMediaLink" href="app.html" class="showcase-media">
+            <img
+              id="showcaseImg"
+              src="assets/shot-soleil.jpeg"
+              alt="Vue 3D du Plateau Moto en temps clair avec arbres réalistes, plots et trajectoires"
+              width="1280"
+              height="720"
+            />
+            <div class="showcase-play-overlay">
+              <span id="showcaseCaption" class="showcase-caption">
+                Vue départ &amp; parcours lent • 24 cônes + 4 piquets réglementaires
+              </span>
+              <span class="showcase-launch-badge">Ouvrir en 3D →</span>
+            </div>
+          </a>
+        </div>
       </div>
+    </section>
+
+    <!-- Bandeau chiffres clés -->
+    <section class="stats-strip" aria-label="Caractéristiques réglementaires">
+      <div class="container stats-grid">
+        <div class="stat-card">
+          <div class="stat-val">130 m × 6 m</div>
+          <div class="stat-label">Cotes exactes de l'Arrêté 2020 (A1, A2, A)</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-val">Parcours 1 &amp; 2</div>
+          <div class="stat-label">Symétrie axiale instantanée en 1 clic</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-val">PC, Mobile &amp; Manette</div>
+          <div class="stat-label">Clavier, tactile multi-touch, Xbox / PS</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-val">0 € • 0 pub</div>
+          <div class="stat-label">Open source (MIT), fonctionne hors ligne</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Les 5 ateliers du plateau -->
+    <section id="ateliers" class="section">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-eyebrow">Épreuve hors-circulation (Réforme 2020)</span>
+          <h2>Les 5 ateliers du plateau, cliquables en 3D</h2>
+          <p>
+            Chaque manœuvre est matérialisée au sol avec les cotes ministérielles exactes (lignes C4 à C7, radars, zones neutralisées). Cliquez sur un atelier pour y être téléporté immédiatement.
+          </p>
+        </div>
+
+        <div class="exercises-grid">
+          <article class="exercise-card" style="--card-accent: var(--cyan);">
+            <div>
+              <div class="exercise-top">
+                <span class="exercise-num">Atelier 1</span>
+                <span class="exercise-req">Sans moteur</span>
+              </div>
+              <h3>Déplacement à la poussette</h3>
+              <p>Franchir la porte de départ (s = 0 à 1,20 m) en marche avant puis revenir au point A dans la zone neutralisée.</p>
+            </div>
+            <a href="app.html?traj=poussette&amp;preset=0" class="exercise-link">Voir cet atelier en 3D →</a>
+          </article>
+
+          <article class="exercise-card" style="--card-accent: var(--green);">
+            <div>
+              <div class="exercise-top">
+                <span class="exercise-num">Atelier 2</span>
+                <span class="exercise-req">Chrono ≥ 16 s</span>
+              </div>
+              <h3>Allure lente solo &amp; Point 4</h3>
+              <p>Porte 1 (piquets), slalom plots bleus, porte 2 et porte B, couloir d'évitement puis arrêt précis au Point 4 (66,10 m).</p>
+            </div>
+            <a href="app.html?traj=lent1&amp;tour=1" class="exercise-link">Suivre le lent en vue motard →</a>
+          </article>
+
+          <article class="exercise-card" style="--card-accent: var(--amber);">
+            <div>
+              <div class="exercise-top">
+                <span class="exercise-num">Atelier 3</span>
+                <span class="exercise-req">≥ 50 km/h (C6)</span>
+              </div>
+              <h3>Freinage d'urgence</h3>
+              <p>Demi-tour en fond de piste (124,10 m), passage radar C6 à 50 km/h min, puis arrêt avant C5 (sol sec) ou C4 (humide).</p>
+            </div>
+            <a href="app.html?traj=freinage&amp;preset=2" class="exercise-link">Voir la zone de freinage →</a>
+          </article>
+
+          <article class="exercise-card" style="--card-accent: var(--blue);">
+            <div>
+              <div class="exercise-top">
+                <span class="exercise-num">Atelier 4</span>
+                <span class="exercise-req">Avec passager</span>
+              </div>
+              <h3>Allure lente passager</h3>
+              <p>Montée du passager entre C4 et C5, passage porte 1, contournement sous les plots bleus et dépose avant la porte B.</p>
+            </div>
+            <a href="app.html?traj=passager&amp;preset=3" class="exercise-link">Voir l'atelier passager →</a>
+          </article>
+
+          <article class="exercise-card" style="--card-accent: var(--red);">
+            <div>
+              <div class="exercise-top">
+                <span class="exercise-num">Atelier 5</span>
+                <span class="exercise-req">40 &amp; 50 km/h</span>
+              </div>
+              <h3>Slalom (C7) &amp; Évitement (C6)</h3>
+              <p>Slalom 4 cônes à 40 km/h min, demi-tour fond de piste, couloir d'évitement à 50 km/h, esquive du mur et arrêt plots bleus.</p>
+            </div>
+            <a href="app.html?traj=slalom_evitement&amp;preset=4" class="exercise-link">Voir le slalom &amp; l'évitement →</a>
+          </article>
+
+          <article class="exercise-card exercise-card-all">
+            <div>
+              <div class="exercise-top">
+                <span class="exercise-num">Mode Examen</span>
+                <span class="exercise-req">Sans repères</span>
+              </div>
+              <h3>Testez votre mémoire</h3>
+              <p>Masquez tous les rubans de trajectoire et parcourez le plateau comme le jour de l'examen, en Parcours 1 ou Parcours 2.</p>
+            </div>
+            <a href="app.html?traj=none&amp;preset=0" class="btn btn-primary btn-sm">Lancer le Mode Examen →</a>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Fonctionnalités -->
+    <section id="fonctionnalites" class="section">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-eyebrow">Conçu pour réviser partout</span>
+          <h2>Un vrai environnement 3D pensé pour les candidats A2</h2>
+          <p>
+            Aucun téléchargement, aucun compte à créer : tout tourne localement dans votre navigateur grâce à WebGL.
+          </p>
+        </div>
+
+        <div class="features-grid">
+          <div class="feature-card">
+            <div class="feature-icon" aria-hidden="true">🌲</div>
+            <h3>5 ambiances météo &amp; végétation réaliste</h3>
+            <p>
+              Passez en un clic du <strong>Soleil</strong> au ciel <strong>Couvert</strong>, à la <strong>Pluie</strong> (averse 3D et sol mouillé C4), au <strong>Crépuscule</strong> ou à l'<strong>Hiver sombre</strong> (brume froide, neige 3D, arbres dénudés givrés, conifères enneigés et candélabres allumés).
+            </p>
+          </div>
+
+          <div class="feature-card">
+            <div class="feature-icon" aria-hidden="true">📱</div>
+            <h3>Pensé pour mobile, tablette &amp; manette</h3>
+            <p>
+              Joystick virtuel multi-touch, menu tiroir pliable, minimap escamotable, optimisation graphique automatique (<strong>Éco</strong>) et compatibilité native avec les manettes Xbox / PlayStation.
+            </p>
+          </div>
+
+          <div class="feature-card">
+            <div class="feature-icon" aria-hidden="true">▶</div>
+            <h3>Visite guidée automatique à hauteur motard</h3>
+            <p>
+              Appuyez sur <strong>Suivre</strong> pour parcourir automatiquement un atelier ou tout le plateau à 1,55 m du sol — idéal pour visualiser les trajectoires d'une seule main dans les transports.
+            </p>
+          </div>
+
+          <div class="feature-card">
+            <div class="feature-icon" aria-hidden="true">🗺️</div>
+            <h3>Minimap tactique &amp; liens partageables</h3>
+            <p>
+              Cliquez n'importe où sur le plan 2D pour vous téléporter, basculez entre adhérence sèche (C5) et humide (C4), et copiez le lien exact d'une vue pour l'envoyer à un moniteur ou un ami.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- FAQ -->
+    <section id="faq" class="section">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-eyebrow">Questions fréquentes</span>
+          <h2>Tout savoir avant de lancer</h2>
+        </div>
+
+        <div class="faq-list">
+          <details class="faq-item" open>
+            <summary>Les dimensions sont-elles conformes à l'examen officiel ?</summary>
+            <p>
+              Oui : l'implantation suit l'Arrêté du 18 février 2020 (piste 130 m × 6 m, 19 cônes orange, 5 cônes bleus, 4 piquets de 1,20 m, lignes C4/C5/C6/C7, Point 4 à 66,10 m et demi-tour à 124,10 m), en Parcours 1 et Parcours 2.
+            </p>
+          </details>
+
+          <details class="faq-item" open>
+            <summary>Est-ce vraiment 100 % gratuit et sans inscription ?</summary>
+            <p>
+              Oui, le projet est libre et open source sous licence MIT. Pas de compte, pas d'abonnement, pas de publicité ni de cookies publicitaires.
+            </p>
+          </details>
+
+          <details class="faq-item">
+            <summary>Est-ce que ça fonctionne bien sur smartphone ?</summary>
+            <p>
+              Oui : un mode tactile dédié (joystick gauche + orientation caméra au doigt + mode visite guidée) et un profil graphique Éco s'activent automatiquement sur mobile. Vous pouvez même l'ajouter à votre écran d'accueil.
+            </p>
+          </details>
+
+          <details class="faq-item">
+            <summary>Comment signaler une erreur ou proposer une amélioration ?</summary>
+            <p>
+              Rendez-vous sur la page <a href="https://github.com/Zelldonn/plateau-moto-3d/issues" target="_blank" rel="noopener noreferrer" style="color:#7dd3fc;text-decoration:underline;">GitHub Issues du projet</a> : tous les retours d'élèves et de moniteurs sont les bienvenus !
+            </p>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <!-- CTA final -->
+    <section class="container">
+      <div class="cta-banner">
+        <div>
+          <h2>Prêt à reconnaître votre piste ?</h2>
+          <p>
+            Lancez le plateau 3D directement dans votre navigateur — Parcours 1 &amp; 2 complets, gratuit et open source.
+          </p>
+        </div>
+        <div class="cta-actions">
+          <a href="app.html" class="btn btn-primary btn-lg">Ouvrir le plateau en 3D →</a>
+          <a href="https://github.com/Zelldonn/plateau-moto-3d/issues" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-lg">
+            Donner un feedback
+          </a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Pied de page -->
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-inner">
+        <div>
+          <strong>Plateau Moto 3D</strong> — Projet open source par <a href="https://github.com/Zelldonn" target="_blank" rel="noopener noreferrer" style="color:#f8fafc;">Zelldonn</a> (Licence MIT).
+        </div>
+        <div class="footer-links">
+          <a href="app.html">Simulateur 3D</a>
+          <a href="https://github.com/Zelldonn/plateau-moto-3d" target="_blank" rel="noopener noreferrer">Code source (GitHub)</a>
+          <a href="https://github.com/Zelldonn/plateau-moto-3d/issues" target="_blank" rel="noopener noreferrer">Feedback / Bugs</a>
+          <a href="https://github.com/Zelldonn/plateau-moto-3d/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">Licence MIT</a>
+        </div>
+      </div>
+      <p class="footer-disclaimer">
+        Outil pédagogique communautaire indépendant, non affilié au Ministère de l'Intérieur ni à la Délégation à la Sécurité Routière. Référez-vous toujours aux consignes de votre moto-école et aux textes réglementaires officiels en vigueur.
+      </p>
     </div>
-  </div>
+  </footer>
 
-  <!-- Scripts locaux autonomes (fonctionne en file:// et hors ligne) -->
-  <script src="vendor/three.min.js"></script>
-  <script src="js/trackData.js"></script>
-  <script src="js/trees.js"></script>
-  <script src="js/weather.js"></script>
-  <script src="js/environment.js"></script>
-  <script src="js/controls.js"></script>
-  <script src="js/minimap.js"></script>
-  <script src="js/main.js"></script>
+  <!-- Sélecteur d'aperçu interactif -->
+  <script>
+    (function () {
+      var shots = {
+        soleil: {
+          img: 'assets/shot-soleil.jpeg',
+          alt: 'Vue 3D du Plateau Moto en temps clair avec arbres réalistes, plots et trajectoires',
+          caption: 'Vue départ & parcours lent • 24 cônes + 4 piquets réglementaires',
+          href: 'app.html?weather=soleil&preset=0'
+        },
+        hiver: {
+          img: 'assets/shot-hiver.jpeg',
+          alt: 'Vue 3D du Plateau Moto en ambiance hiver sombre avec neige, arbres dénudés et projecteurs',
+          caption: 'Hiver sombre • Neige 3D, arbres dénudés givrés, conifères enneigés & candélabres',
+          href: 'app.html?weather=hiver&preset=0'
+        },
+        mobile: {
+          img: 'assets/shot-mobile.jpeg',
+          alt: 'Interface mobile paysage du Plateau Moto 3D avec joystick virtuel et mode visite guidée motard',
+          caption: 'Mode mobile tactile • Joystick multi-touch & visite guidée en vue motard (1,55 m)',
+          href: 'app.html?traj=slalom_evitement&tour=1'
+        }
+      };
+
+      var btns = document.querySelectorAll('.tab-btn');
+      var imgEl = document.getElementById('showcaseImg');
+      var capEl = document.getElementById('showcaseCaption');
+      var mediaLink = document.getElementById('showcaseMediaLink');
+      var directLink = document.getElementById('showcaseDirectLink');
+
+      btns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var key = btn.getAttribute('data-shot');
+          var s = shots[key];
+          if (!s) return;
+          btns.forEach(function (b) {
+            var active = b === btn;
+            b.classList.toggle('active', active);
+            b.setAttribute('aria-selected', active ? 'true' : 'false');
+          });
+          imgEl.src = s.img;
+          imgEl.alt = s.alt;
+          capEl.textContent = s.caption;
+          mediaLink.href = s.href;
+          directLink.href = s.href;
+        });
+      });
+    })();
+  </script>
+  <script src="js/analytics.js"></script>
 </body>
 </html>

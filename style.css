@@ -195,6 +195,15 @@ html, body {
   color: #ffffff;
 }
 
+.brand-home-link {
+  color: inherit;
+  text-decoration: none;
+  transition: color 0.15s ease;
+}
+.brand-home-link:hover {
+  color: #fdba74;
+}
+
 .subtitle {
   font-size: 11px;
   color: var(--text-muted);
@@ -853,6 +862,47 @@ kbd {
   border-top: 1px solid var(--border-glass);
   padding-top: 12px;
 }
+.modal-footer-left {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.modal-links-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.modal-link,
+.modal-link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #cbd5e1;
+  text-decoration: none;
+  background: rgba(30, 41, 59, 0.72);
+  border: 1px solid var(--border-glass);
+  border-radius: 6px;
+  padding: 5px 9px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.modal-link:hover,
+.modal-link-btn:hover {
+  border-color: var(--accent-orange);
+  color: #ffffff;
+}
+
+.modal-link-accent {
+  border-color: rgba(14, 165, 233, 0.45);
+  color: #7dd3fc;
+}
+
 .reg-note {
   font-size: 11px;
   color: var(--text-muted);

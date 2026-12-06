@@ -118,6 +118,7 @@
   const chkInvertY = document.getElementById('chkInvertY');
   const qualityButtons = Array.from(document.querySelectorAll('.quality-btn'));
   const lblQualityInfo = document.getElementById('lblQualityInfo');
+  const btnShareView = document.getElementById('btnShareView');
 
   // --- TOAST ---
   function showToast(msg) {
@@ -584,6 +585,27 @@
     btn.addEventListener('click', () => setQualityMode(btn.dataset.quality, true));
   });
 
+  if (btnShareView) {
+    btnShareView.addEventListener('click', () => {
+      const shareParams = new URLSearchParams();
+      shareParams.set('parcours', String(currentParcours));
+      shareParams.set('preset', String(currentPresetIdx));
+      if (currentTrajectoryFilter !== 'all') shareParams.set('traj', currentTrajectoryFilter);
+      if (currentSurface !== 'sec') shareParams.set('surface', currentSurface);
+      if (currentWeather !== 'soleil') shareParams.set('weather', currentWeather);
+      const url = `${window.location.origin}${window.location.pathname}?${shareParams.toString()}`;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url).then(() => {
+          showToast('Lien de cette vue copié dans le presse-papiers !');
+        }).catch(() => {
+          showToast(url);
+        });
+      } else {
+        showToast(url);
+      }
+    });
+  }
+
   btnSurfSec.addEventListener('click', () => setSurface('sec', true));
   btnSurfHumide.addEventListener('click', () => setSurface('humide', true));
   weatherButtons.forEach((btn) => {
@@ -698,6 +720,10 @@
   }
   if (params.get('minimap') === '1' && isCompactViewport()) {
     setMinimapMobileOpen(true);
+  }
+  if (params.get('hud') === '0') {
+    setHudHidden(true);
+    btnShowHud.classList.add('hidden');
   }
   // Masque le toast initial au chargement pour garder la vue propre
   toastEl.classList.add('hidden');

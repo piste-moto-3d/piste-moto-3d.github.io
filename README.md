@@ -4,7 +4,10 @@ Visualiseur et environnement d'entraînement **3D temps réel, gratuit et open s
 
 Pensé pour aider les élèves motards et moniteurs à mémoriser l'implantation exacte de la piste, les repères visuels, les trajectoires et la perception des vitesses — directement dans le navigateur, sans installation et même hors ligne.
 
-> **Démo en ligne (GitHub Pages) :** https://zelldonn.github.io/plateau-moto-3d/
+> **Site & démo en ligne (GitHub Pages) :** https://zelldonn.github.io/plateau-moto-3d/  
+> **Accès direct au simulateur 3D :** https://zelldonn.github.io/plateau-moto-3d/app.html
+
+![Aperçu 3D du Plateau Moto en temps clair et en hiver sombre](assets/preview.jpeg)
 
 ---
 
@@ -102,10 +105,17 @@ Aucune installation requise :
 
 ```text
 .
-├── index.html          # Interface HUD, modale d'aide et point d'entrée
+├── index.html          # Page d'accueil & présentation des 5 ateliers (Open Graph / SEO)
+├── landing.css         # Styles de la page d'accueil
+├── app.html            # Simulateur 3D WebGL (interface HUD, modale d'aide)
 ├── style.css           # Styles HUD desktop & responsive mobile (tiroir, joystick)
 ├── manifest.json       # Manifeste PWA (ajout sur écran d'accueil mobile)
 ├── icon.svg            # Icône vectorielle de l'application
+├── assets/
+│   ├── preview.jpeg    # Vignette Open Graph 1200×630 (WhatsApp, Discord, Reddit)
+│   ├── shot-soleil.jpeg
+│   ├── shot-hiver.jpeg
+│   └── shot-mobile.jpeg
 ├── js/
 │   ├── trackData.js    # Données réglementaires (cônes, piquets, lignes, tracés, presets)
 │   ├── trees.js        # Forêt procédurale réaliste (4 essences, textures, vent GPU, hiver)
@@ -113,10 +123,17 @@ Aucune installation requise :
 │   ├── environment.js  # Scène Three.js (bitume, marquages, plots, candélabres, abri)
 │   ├── controls.js     # Contrôleur caméra (clavier, souris, tactile, manette)
 │   ├── minimap.js      # Minimap tactique 2D interactive
-│   └── main.js         # Orchestration UI et boucle de rendu
+│   ├── main.js         # Orchestration UI, visite guidée et boucle de rendu
+│   └── analytics.js    # Compteur anonyme sans cookies (GoatCounter, actif en ligne uniquement)
 └── vendor/
     └── three.min.js    # Three.js r147 (licence MIT)
 ```
+
+---
+
+## Statistiques anonymes (sans cookies)
+
+Le projet intègre [js/analytics.js](js/analytics.js) configuré pour [GoatCounter](https://www.goatcounter.com/) (open source, sans cookies, conforme RGPD, désactivé automatiquement en local / `file://`). Pour l'activer sur votre fork ou déploiement, créez un compte gratuit GoatCounter et renseignez votre code de site dans `GOATCOUNTER_CODE`.
 
 ---
 
